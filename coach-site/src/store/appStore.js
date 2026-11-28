@@ -113,6 +113,7 @@ export const useAppStore = defineStore('app', {
                 exerciseFormID: undefined,
                 exerciseList: {
                     selectedSectionID: undefined,
+                    nextExerciseCircuit: undefined,
                     nextExercisePosition: undefined,
                     isSelector: undefined
                 },
@@ -359,8 +360,10 @@ export const useAppStore = defineStore('app', {
             this.itemPanel.workout.exerciseHistory.variationIDs = [...variationIDs];
             this.selectWorkoutView("exerciseHistory")
         },
-        onAddExerciseToSection(idSection, position) {
+        /* No circuit adds new circuits at the end; a position needs a circuit */
+        onAddExerciseToSection(idSection, circuit, position) {
             this.itemPanel.workout.exerciseList.selectedSectionID = idSection;
+            this.itemPanel.workout.exerciseList.nextExerciseCircuit = circuit;
             this.itemPanel.workout.exerciseList.nextExercisePosition = position;
             this.itemPanel.workout.exerciseList.isSelector = true;
 
@@ -368,6 +371,7 @@ export const useAppStore = defineStore('app', {
         },
         onDoneExerciseSelection() {
             this.itemPanel.workout.exerciseList.selectedSectionID = undefined;
+            this.itemPanel.workout.exerciseList.nextExerciseCircuit = undefined;
             this.itemPanel.workout.exerciseList.nextExercisePosition = undefined;
             this.itemPanel.workout.exerciseList.addedExerciseIDs = [];
             this.itemPanel.workout.exerciseList.isSelector = undefined;

@@ -169,14 +169,16 @@
 
         <!-- Variation Sheet -->
         <div v-if="variationSet" class="sheet-scrim d-flex flex-column justify-content-end" @click.self="variationSetID = undefined">
-            <div class="settings-sheet d-flex flex-column">
-                <div class="sheet-handle align-self-center"></div>
-                <div class="d-flex flex-row justify-content-between align-items-center">
-                    <div class="d-flex flex-column text-start">
-                        <span class="sheet-title">Variations</span>
-                        <span class="sheet-subtitle">Set {{ variationSetNumber }}</span>
+            <div class="settings-sheet variation-sheet d-flex flex-column">
+                <div class="sheet-top d-flex flex-column">
+                    <div class="sheet-handle align-self-center"></div>
+                    <div class="d-flex flex-row justify-content-between align-items-center">
+                        <div class="d-flex flex-column text-start">
+                            <span class="sheet-title">Variations</span>
+                            <span class="sheet-subtitle">Set {{ variationSetNumber }}</span>
+                        </div>
+                        <span class="sheet-done" @click.prevent="variationSetID = undefined">Done</span>
                     </div>
-                    <span class="sheet-done" @click.prevent="variationSetID = undefined">Done</span>
                 </div>
                 <div v-if="potentialVariations.length > 0" class="variation-list d-flex flex-column">
                     <div v-for="variation in potentialVariations" :key="variation.id"
@@ -188,6 +190,26 @@
                     </div>
                 </div>
                 <span v-else class="sheet-empty">This exercise has no variations yet. Add them from Edit.</span>
+                <!-- Apply this set's selection to the sets after it -->
+                <div v-if="potentialVariations.length > 0 && nextSets.length > 0" class="next-sets d-flex flex-column text-start">
+                    <span class="sheet-eyebrow">APPLY TO NEXT SETS</span>
+                    <div class="d-flex flex-column">
+                        <span v-for="next in nextSets" :key="next.set.id" class="next-set-now">
+                            Set {{ next.number }} — {{ next.set.variations.length > 0 ? next.set.variations.map(x => x.name).join(', ') : 'No variations' }}
+                        </span>
+                    </div>
+                    <div class="next-set-action d-flex flex-column" :class="{ disabled: isApplyingVariations }"
+                         @click="applyVariationsToNextSets(true)">
+                        <span class="next-set-action-title"><span class="next-set-action-glyph">⇄</span> Replace on {{ nextSetsLabel }}</span>
+                        <span class="next-set-action-desc">{{ nextSetsReplaceDescription }}</span>
+                    </div>
+                    <div class="next-set-action d-flex flex-column"
+                         :class="{ disabled: isApplyingVariations || variationSet.variations.length == 0 }"
+                         @click="applyVariationsToNextSets(false)">
+                        <span class="next-set-action-title"><span class="next-set-action-glyph">+</span> Add to {{ nextSetsLabel }}</span>
+                        <span class="next-set-action-desc">Keeps the variations they already have</span>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -215,6 +237,7 @@ export default {
             isProcessing: false,
             showSettings: false,
             variationSetID: undefined,
+            isApplyingVariations: false,
             tempoType: undefined,
             TEMPTYPES: { FOURDIGIT: 1, CONTRACTRELAX: 2, BPM: 3 },
             localTempoCR: { contract: 1, relax: 1 },
@@ -402,6 +425,21 @@ export default {
         },
         variationSetNumber() {
             return this.sets.findIndex(s => s.id == this.variationSetID) + 1;
+        },
+        /* Sets after the one whose variation sheet is open, with their 1-based set numbers */
+        nextSets() {
+            const index = this.sets.findIndex(s => s.id == this.variationSetID);
+            if (index < 0) return [];
+            return this.sets.slice(index + 1).map((set, i) => ({ set, number: index + i + 2 }));
+        },
+        nextSetsLabel() {
+            const first = this.nextSets[0]?.number;
+            const last = this.nextSets[this.nextSets.length - 1]?.number;
+            return first == last ? `set ${first}` : `sets ${first}–${last}`;
+        },
+        nextSetsReplaceDescription() {
+            const names = this.variationSet.variations.map(x => x.name);
+            return names.length > 0 ? `They get exactly ${names.join(' + ')}` : 'Clears their variations';
         },
         potentialVariations() {
             if (this.exercise) {
@@ -604,6 +642,29 @@ export default {
             } else {
                 set.variations.push({ id: variation.id, name: variation.name });
                 this.workoutStore.saveSet(set);
+            }
+        },
+        async applyVariationsToNextSets(isReplace) {
+            const selected = this.variationSet.variations;
+            if (this.isApplyingVariations || (!isReplace && selected.length == 0)) return;
+            this.isApplyingVariations = true;
+            /* Snapshot first - each save returns the workout and replaces the sets */
+            const targets = this.nextSets.map(next => next.set);
+            try {
+                for (const set of targets) {
+                    /* SaveSet adds listed variations the set lacks; isRemoved ones must exist on the set */
+                    const variations = selected.map(x => ({ id: x.id, name: x.name }));
+                    if (isReplace) {
+                        set.variations
+                            .filter(x => !selected.some(y => y.id == x.id))
+                            .forEach(x => variations.push({ id: x.id, isRemoved: true }));
+                    }
+                    if (variations.length > 0) {
+                        await this.workoutStore.saveSet({ ...set, variations });
+                    }
+                }
+            } finally {
+                this.isApplyingVariations = false;
             }
         },
         cancelSettings() {
@@ -816,6 +877,21 @@ export default {
     border-radius: 24px 24px 0 0;
 }
 
+/* Header stays put while a long variation list scrolls under it */
+.variation-sheet {
+    padding-top: 0;
+}
+
+.variation-sheet .sheet-top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    gap: 16px;
+    padding-top: 10px;
+    padding-bottom: 4px;
+    background-color: #fff;
+}
+
 .sheet-handle {
     width: 36px;
     height: 4px;
@@ -868,6 +944,47 @@ export default {
     color: #0f766e;
     background-color: #ccfbf1;
     border-color: #0f766e;
+}
+
+.next-sets {
+    gap: 10px;
+    padding-top: 4px;
+}
+
+.next-set-now {
+    font-size: 13px;
+    color: #71717a;
+}
+
+.next-set-action {
+    gap: 4px;
+    padding: 12px;
+    border-radius: 12px;
+    background-color: #f4f4f0;
+    cursor: pointer;
+}
+
+.next-set-action.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.next-set-action-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #18181b;
+}
+
+.next-set-action-glyph {
+    margin-right: 4px;
+    font-weight: 700;
+    color: #0f766e;
+}
+
+.next-set-action-desc {
+    font-size: 12px;
+    line-height: 16px;
+    color: #71717a;
 }
 
 .variation-check {

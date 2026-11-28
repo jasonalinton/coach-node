@@ -77,7 +77,23 @@ export default {
             this.appStore.selectExercise(id);
         },
         addExercise() {
-            this.appStore.onAddExerciseToSection(this.section.id);
+            /* In an active workout, add a new circuit right after the exercise most recently logged in this section.
+             * Nothing logged (or not active): no circuit, so it's added to the end */
+            let circuit;
+            if (this.isActive) {
+                let lastLogged;
+                this.exercises.forEach(exercise => {
+                    this.workoutStore.getSets(exercise.idWorkoutExercise)
+                        .filter(set => set.iteration?.completedAt)
+                        .forEach(set => {
+                            if (!lastLogged || +new Date(set.iteration.completedAt) > +new Date(lastLogged.completedAt)) {
+                                lastLogged = { completedAt: set.iteration.completedAt, circuit: exercise.circuit ?? 0 };
+                            }
+                        });
+                });
+                if (lastLogged) circuit = lastLogged.circuit + 1;
+            }
+            this.appStore.onAddExerciseToSection(this.section.id, circuit);
         },
         clickSection() {
             this.settings.isOpen = !this.settings.isOpen;

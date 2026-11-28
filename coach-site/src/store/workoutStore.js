@@ -364,19 +364,10 @@ export const useWorkoutStore = defineStore('workout', {
             }
 
         },
-        addExercisesToSection(idWorkout, idWorkoutSection, exerciseIDs, position) {
-            let workout = this.workouts.find(x => x.id == idWorkout);
-            let section = workout.sections.find(x => x.id == idWorkoutSection);
-            
-            // let idWorkoutExercise = getNextNewID(section.exercises, 'idWorkoutSection');
-
-            if (position == undefined) {
-                let exercisesWithPosition = section.exercises.filter(x => x.position != undefined);
-                position = (exercisesWithPosition.length > 0) ? exercisesWithPosition.at(-1).position + 1 : 1;
-            }
-
-            // This must come before the next section or the saved position will be wrong
-            let data = { exerciseIDs, idWorkout, idWorkoutSection, position };
+        /* No circuit: each exercise gets its own new circuit at the end of the section.
+         * Circuit only: new circuits inserted there. Circuit + position: joins that circuit there. */
+        addExercisesToSection(idWorkout, idWorkoutSection, exerciseIDs, circuit, position) {
+            let data = { exerciseIDs, idWorkout, idWorkoutSection, circuit, position };
             return postEndpoint("Physical", "AddExercisesToWorkout", data)
                 .then(this.onResponse);
 
@@ -457,8 +448,9 @@ export const useWorkoutStore = defineStore('workout', {
             return postEndpoint("Physical", "LogSet", { setID, completedAt })
                 .then(this.onResponse);
         },
-        async logAllSets(idWorkoutExercise) {
-            return postEndpoint("Physical", "LogAllSets", { idWorkoutSectionExercise: idWorkoutExercise })
+        /* Send the local time; the server's own clock is UTC on Azure */
+        async logAllSets(idWorkoutExercise, completedAt = new Date()) {
+            return postEndpoint("Physical", "LogAllSets", { idWorkoutSectionExercise: idWorkoutExercise, completedAt })
                 .then(this.onResponse);
         },
         async completeWorkout(workoutID, startAt, endAt, createEvent) {

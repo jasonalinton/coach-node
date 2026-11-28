@@ -154,8 +154,9 @@ function selectExercise(exercise) {
 function done() {
     let idWorkout = this.appStore.itemPanel.workout.selectedWorkoutID;
     let idSection = this.appStore.itemPanel.workout.exerciseList.selectedSectionID;
+    let nextCircuit = this.appStore.itemPanel.workout.exerciseList.nextExerciseCircuit;
     let nextPositon = this.appStore.itemPanel.workout.exerciseList.nextExercisePosition;
-    this.workoutStore.addExercisesToSection(idWorkout, idSection, this.newlySelectedIDs, nextPositon);
+    this.workoutStore.addExercisesToSection(idWorkout, idSection, this.newlySelectedIDs, nextCircuit, nextPositon);
 
     this.back();
 }
