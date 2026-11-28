@@ -111,6 +111,7 @@ import { blurbMappingTypes } from '../../../../model/types';
 import EditorJS from '../../../controls/input/EditorJS.vue';
 import BlurbContent from '../../../controls/display/BlurbContent.vue';
 import ItemMapper from './ItemMapper.vue';
+import { BLURB_ID_LISTS, mappingText as lookupMappingText } from './blurbs/blurbUtility';
 
 const T = BLURB_MAPPING_TYPE;
 
@@ -121,24 +122,6 @@ const ITEM_MAPPER_TYPES = {
     [T.GOAL]: 'goal',
     [T.TODO]: 'todo',
     [T.METRIC]: 'metric',
-};
-
-// Entity ID lists on a blurb, by mapping type
-const BLURB_ID_LISTS = {
-    [T.METRIC]: blurb => blurb.metricIDs,
-    [T.GOAL]: blurb => blurb.goalIDs,
-    [T.TODO]: blurb => blurb.todoIDs,
-    [T.ITERATION]: blurb => blurb.iterationIDs,
-    [T.FITNESSGOAL]: blurb => blurb.fitnessGoalIDs,
-    [T.GOALTIMEPAIR]: blurb => blurb.goalTimePairs,
-    [T.GOALTIMEPAIRTODO]: blurb => blurb.goalTimePairTodos,
-    [T.TODOTIMEPAIR]: blurb => blurb.todoTimePairIDs,
-    [T.TODOREPEAT]: blurb => blurb.todoRepeatIDs,
-    [T.FOODITEM]: blurb => blurb.foodItemIDs,
-    [T.MEAL]: blurb => blurb.mealIDs,
-    [T.WORKOUT]: blurb => blurb.workoutIDs,
-    [T.EXERCISE]: blurb => blurb.exerciseIDs,
-    [T.LOGENTRY]: blurb => blurb.logEntryIDs,
 };
 
 export default {
@@ -340,32 +323,7 @@ function onItemMapperSelect(addedIDs, removedIDs) {
 
 /* Name of a mapped entity, or undefined when it can't be looked up (the pill then shows only its ID) */
 function mappingText(idMappingType, id) {
-    if (!this.goalStore) return undefined;
-    switch (idMappingType) {
-        case T.METRIC: return this.metricStore.getItem(id)?.text;
-        case T.GOAL:
-        case T.FITNESSGOAL: return this.goalStore.getItem(id)?.text;
-        case T.TODO: return this.todoStore.getItem(id)?.text;
-        case T.ITERATION: return this.iterationStore.getIteration(id)?.text;
-        case T.FOODITEM: return this.physicalStore.getFoodItem(id)?.name;
-        case T.WORKOUT: return this.workoutStore.getWorkout(id)?.name;
-        case T.EXERCISE: return this.workoutStore.getExercise(id)?.name;
-        case T.LOGENTRY: return this.metricStore.getLogItem(id)?.name;
-        case T.GOALTIMEPAIR: {
-            let goal = this.goalStore.getItems().find(g => (g.timePairs || []).some(tp => tp.id == id));
-            return goal?.text;
-        }
-        case T.GOALTIMEPAIRTODO: {
-            for (let goal of this.goalStore.getItems()) {
-                for (let timePair of goal.timePairs || []) {
-                    let gtpt = (timePair.goalTimePairTodos || []).find(x => x.id == id);
-                    if (gtpt) return this.todoStore.getItem(gtpt.todoID)?.text;
-                }
-            }
-            return undefined;
-        }
-        default: return undefined;
-    }
+    return lookupMappingText(this, idMappingType, id);
 }
 
 function loadMappings(blurb) {

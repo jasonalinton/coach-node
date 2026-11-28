@@ -138,8 +138,8 @@
                                 <button type="button" class="icon" aria-label="Cancel" @click="cancelEdit">✕</button>
                             </td>
                         </tr>
-                        <tr v-else :class="[rowState(row), { selected: isSelected(row) }]" @dblclick="startEdit(row)">
-                            <td class="select"><input type="checkbox" class="form-check-input" :checked="isSelected(row)" @change="toggleSelect(row.id)"/></td>
+                        <tr v-else :class="[rowState(row), { selected: isSelected(row), open: isOpenInPanel(row) }]" @click="openInPanel(row)">
+                            <td class="select" @click.stop><input type="checkbox" class="form-check-input" :checked="isSelected(row)" @change="toggleSelect(row.id)"/></td>
                             <td class="planned">{{ row.plannedText }}</td>
                             <td class="text" :title="row.iteration.text">{{ row.iteration.text }}</td>
                             <td class="window">{{ row.windowText }}</td>
@@ -148,7 +148,7 @@
                             <td class="status"><span class="status-pill" :class="row.status">{{ statusText[row.status] }}</span></td>
                             <td class="completed">{{ row.completedText }}</td>
                             <td class="actions">
-                                <button type="button" class="icon edit" aria-label="Edit iteration" @click="startEdit(row)">
+                                <button type="button" class="icon edit" aria-label="Edit iteration" @click.stop="startEdit(row)">
                                     <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
                                 </button>
                             </td>
@@ -235,6 +235,7 @@ export default {
     data: function() {
         return {
             iterationStore: undefined,
+            appStore: undefined,
             rangeStart: moment().subtract(1, 'month').startOf('month').toDate(),
             now: new Date(),
             hoveredSource: undefined,
@@ -255,6 +256,8 @@ export default {
     created: async function() {
         let iterationStore = await import(`@/store/iterationStore`);
         this.iterationStore = iterationStore.useIterationStore();
+        let appStore = await import(`@/store/appStore`);
+        this.appStore = appStore.useAppStore();
         this.loadRange();
     },
     computed: {
@@ -405,6 +408,14 @@ export default {
         rowState(row) {
             if (!this.hoveredSource) return '';
             return isFromSource(row.iteration, this.hoveredSource) ? 'highlight' : 'dim';
+        },
+
+        /* Opens the iteration in the Todo item panel's IterationForm */
+        openInPanel(row) {
+            this.appStore?.setSelectedTask(row.iteration);
+        },
+        isOpenInPanel(row) {
+            return this.appStore?.itemPanel.todo.selectedTask?.id == row.id;
         },
 
         /* Editing */
@@ -832,10 +843,12 @@ export default {
 .iteration-table .completed { width: 140px; }
 .iteration-table .actions { width: 56px; text-align: right; }
 
+.iteration-table tbody tr { cursor: pointer; }
 .iteration-table tbody tr:hover { background-color: #F8F9FA; }
 .iteration-table tr.highlight { background-color: #E8F0FE; }
 .iteration-table tr.dim { opacity: .35; }
 .iteration-table tr.selected { background-color: #EEF4FF; }
+.iteration-table tr.open { background-color: #EAF4FF; }
 .iteration-table tr.editing { background-color: #F8F9FA; }
 .iteration-table tr.editing td { height: 44px; }
 .iteration-table tr.editing .control { width: 100%; }

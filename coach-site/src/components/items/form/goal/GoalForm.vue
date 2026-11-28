@@ -44,8 +44,8 @@
                             <BlurbFormControl header="Reasons" placeholder="Click to add Reason" :blurbs="reasons"
                                               @addBlurb="addReason($event)" @saveBlurb="updateBlurb($event)" />
                             <!-- Blurbs -->
-                            <BlurbFormControl header="Blurbs" placeholder="Click to add Blurb" :blurbs="blurbs" :showTitle="true"
-                                              @addBlurb="addBlurb($event)" @saveBlurb="updateBlurb($event)" />
+                            <BlurbNotes header="Blurbs" :blurbs="blurbs" :exclude="ownBlurbLink"
+                                        @addBlurb="addBlurb($event)" @saveBlurb="updateBlurb($event)" />
                             <DescendantBlurbs class="mt-2" header="Blurbs From Descendants" :descendants="descendantRefs" />
                         </div>
                         <div class="items col-12 col-sm-6 col-md-4 col-lg-3 mt-2 form-column">
@@ -153,16 +153,17 @@ import GoalTimePairControl from '../component/GoalTimePairControl.vue';
 import FormItemList from '../component/FormItemList.vue';
 import ItemMapper from '../component/ItemMapper.vue';
 import BlurbFormControl from '../component/BlurbFormControl.vue';
+import BlurbNotes from '../component/blurbs/BlurbNotes.vue';
 import MediaGallery from '../component/media/MediaGallery.vue';
 import DescendantBlurbs from '../component/DescendantBlurbs.vue';
 import DescendantMedia from '../component/DescendantMedia.vue';
 import { clone, replaceItem, addOrReplaceItem, sortItems, sortAsc } from '../../../../../utility';
 import { getShortDateString } from '../../../../../utility/timeUtility';
-import { INHERITANCE, BLURBTYPE } from '../../../../model/constants'
+import { INHERITANCE, BLURBTYPE, BLURB_MAPPING_TYPE } from '../../../../model/constants'
 
 export default {
     name: "GoalFormModal",
-    components: { RepeatControl, GoalTimePairControl, ItemMapper, FormItemList, BlurbFormControl, MediaGallery, DescendantBlurbs, DescendantMedia },
+    components: { RepeatControl, GoalTimePairControl, ItemMapper, FormItemList, BlurbFormControl, BlurbNotes, MediaGallery, DescendantBlurbs, DescendantMedia },
     props: {
       id: Number
     },
@@ -233,6 +234,10 @@ export default {
         this.todoStore = todoStore.useTodoStore();
     },
     computed: {
+        // Every blurb here links to this goal, so the Blurbs section doesn't show that link as a chip
+        ownBlurbLink() {
+            return { mappingType: BLURB_MAPPING_TYPE.GOAL, idEntity: this.id };
+        },
         goal() {
             if (this.store) {
                 let goal = this.store.getItem(this.id);

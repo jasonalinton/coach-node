@@ -67,7 +67,7 @@
             </div>
             <TodoPlanning v-if="tab == 'planning'" :todo="todo" :repeats="repeats.value" :timePairs="timePairs.value"/>
             <div v-if="tab == 'blurbs'" class="form-body pt-2">
-                <BlurbFormControl header="Blurbs" placeholder="Click to add Blurb" :blurbs="blurbs" :showTitle="true"
+                <BlurbNotes :blurbs="blurbs" :exclude="ownBlurbLink"
                     @addBlurb="addBlurb($event)" @saveBlurb="updateBlurb($event)" />
             </div>
             <div v-if="tab == 'details'" class="form-body flex flex-col @5xl:flex-row gap-4 @5xl:gap-6 pt-2">
@@ -177,6 +177,7 @@ import TimePairControl from '../component/TimePairControl.vue';
 import FormItemList from '../component/FormItemList.vue';
 import ItemMapper from '../component/ItemMapper.vue'
 import BlurbFormControl from '../component/BlurbFormControl.vue';
+import BlurbNotes from '../component/blurbs/BlurbNotes.vue';
 import MediaGallery from '../component/media/MediaGallery.vue';
 import DescendantBlurbs from '../component/DescendantBlurbs.vue';
 import DescendantMedia from '../component/DescendantMedia.vue';
@@ -185,11 +186,11 @@ import TodoPlanning from './planning/TodoPlanning.vue';
 import { clone, replaceItem, addOrReplaceItem, sortItems, sortAsc } from '../../../../../utility';
 import { metrics, todoTypes, mediums, todoActivityTypes } from '../../../../model/types';
 import { today, toShortWeekdayString } from '../../../../../utility/timeUtility';
-import { BLURBTYPE } from '../../../../model/constants';
+import { BLURBTYPE, BLURB_MAPPING_TYPE } from '../../../../model/constants';
 
 export default {
     name: "TodoForm",
-    components: { RepeatControl, TimePairControl, ItemMapper, FormItemList, BlurbFormControl, MediaGallery, DescendantBlurbs, DescendantMedia, CreateTaskButton, TodoPlanning },
+    components: { RepeatControl, TimePairControl, ItemMapper, FormItemList, BlurbFormControl, BlurbNotes, MediaGallery, DescendantBlurbs, DescendantMedia, CreateTaskButton, TodoPlanning },
     props: {
       id: Number
     },
@@ -370,6 +371,10 @@ export default {
                 return true;
             }
             return false;
+        },
+        // Every blurb here links to this todo, so the Blurbs tab doesn't show that link as a chip
+        ownBlurbLink() {
+            return { mappingType: BLURB_MAPPING_TYPE.TODO, idEntity: this.id };
         },
         blurbs() {
             if (this.universalStore && this.todoClone?.blurbIds) {
