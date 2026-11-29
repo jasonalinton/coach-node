@@ -236,26 +236,21 @@ export default {
         showLoops() {
             return this.loopsOverride ?? this.hasCircuits;
         },
-        /* Each section runs from the previous section's last logged set (the workout start for the first)
-         * to its own last logged set; the section the quick log is on counts live */
+        /* Each section runs from its first logged set to its last; the section the quick log is on counts live.
+         * Hidden until a set in the section is logged */
         sectionTimes() {
             let times = {};
-            if (!this.startAt || !this.workoutStore) return times;
             let activeExerciseID = this.appStore.itemPanel.workout.activeExerciseID;
-            let previousEnd = +new Date(this.startAt);
             this.sections.forEach(section => {
                 let loggedTimes = section.exercises
                     .flatMap(x => this.workoutStore.getSets(x.idWorkoutExercise))
                     .filter(set => set.iteration?.completedAt)
                     .map(set => +new Date(set.iteration.completedAt));
-                let lastLogged = loggedTimes.length ? Math.max(...loggedTimes) : undefined;
+                if (!loggedTimes.length) return;
                 let isCurrent = this.isActive && !this.completion.isActive
                     && section.exercises.some(x => x.idWorkoutExercise == activeExerciseID);
-                let end = isCurrent ? this.now : lastLogged;
-                if (end !== undefined) {
-                    times[section.id] = formatDuration(end - previousEnd);
-                }
-                if (lastLogged !== undefined) previousEnd = lastLogged;
+                let end = isCurrent ? this.now : Math.max(...loggedTimes);
+                times[section.id] = formatDuration(end - Math.min(...loggedTimes));
             });
             return times;
         },
