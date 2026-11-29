@@ -20,7 +20,7 @@
                         <button class="context-item start" type="button" @click="startWorkout">
                             <svg width="16" height="16" viewBox="0 0 16 16"><path d="M5 3.5l7.5 4.5L5 12.5z"/></svg>Start workout
                         </button>
-                        <div v-if="newSectionTypes.length" class="divider"></div>
+                        <div class="divider"></div>
                     </template>
                     <template v-if="newSectionTypes.length">
                         <button class="context-item" type="button" @click="menu.showSectionTypes = !menu.showSectionTypes">
@@ -31,8 +31,13 @@
                             {{ sectionType.text }}
                         </button>
                     </template>
+                    <button class="context-item" type="button" @click="toggleLoops">
+                        <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 6.5V12a3 3 0 0 0 6 0V5a3 3 0 0 0-6 0v-.2M4.4 3.4L6 5l1.6-1.6" fill="none" stroke="#555" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="flex-grow-1">Circuit loops</span>
+                        <span class="switch" :class="{ 'on': showLoops }"></span>
+                    </button>
                     <template v-if="!completion.isActive">
-                        <div v-if="!startAt || newSectionTypes.length" class="divider"></div>
+                        <div class="divider"></div>
                         <button class="context-item" type="button" @click="toggleSettings">
                             <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.9 1.5h2.2l.3 1.7 1.2.7 1.6-.6 1.1 1.9-1.3 1.1v1.4l1.3 1.1-1.1 1.9-1.6-.6-1.2.7-.3 1.7H6.9l-.3-1.7-1.2-.7-1.6.6-1.1-1.9 1.3-1.1V6.3L2.7 5.2l1.1-1.9 1.6.6 1.2-.7z" fill="none" stroke="#555" stroke-width="1.1" stroke-linejoin="round"/><circle cx="8" cy="7.7" r="1.8" fill="none" stroke="#555" stroke-width="1.1"/></svg>{{ settings.isShown ? 'Hide settings' : 'Settings' }}
                         </button>
@@ -82,6 +87,7 @@
         <div class="d-flex flex-column">
             <WorkoutSection v-for="section in sections" :key="section.id"
                             :section="section" :isActive="isActive" :settings="sectionSettings.find(x => x.id == section.id)"
+                            :showLoops="showLoops" :time="sectionTimes[section.id]"
                             class="mt-2"/>
         </div>
         <!-- Completion Controls -->
@@ -146,6 +152,8 @@ export default {
                 isShown: false,
                 showSectionTypes: false
             },
+            /* Set from the menu and saved per workout; undefined falls back to hasCircuits */
+            loopsOverride: undefined,
             completion: {
                 isActive: false,
                 isValid: true,
@@ -162,6 +170,7 @@ export default {
         setInterval(function () {
             _this.now = Date.now()
         }, 1000);
+        this.loadLoopsOverride();
     },
     mounted: function() {
         document.addEventListener('click', this.closeMenu);
@@ -217,6 +226,39 @@ export default {
             }
             return undefined;
         },
+        /* Any circuit with 2+ exercises */
+        hasCircuits() {
+            return this.sections.some(section => {
+                let counts = {};
+                return section.exercises.some(x => (counts[x.circuit ?? 0] = (counts[x.circuit ?? 0] ?? 0) + 1) > 1);
+            });
+        },
+        showLoops() {
+            return this.loopsOverride ?? this.hasCircuits;
+        },
+        /* Each section runs from the previous section's last logged set (the workout start for the first)
+         * to its own last logged set; the section the quick log is on counts live */
+        sectionTimes() {
+            let times = {};
+            if (!this.startAt || !this.workoutStore) return times;
+            let activeExerciseID = this.appStore.itemPanel.workout.activeExerciseID;
+            let previousEnd = +new Date(this.startAt);
+            this.sections.forEach(section => {
+                let loggedTimes = section.exercises
+                    .flatMap(x => this.workoutStore.getSets(x.idWorkoutExercise))
+                    .filter(set => set.iteration?.completedAt)
+                    .map(set => +new Date(set.iteration.completedAt));
+                let lastLogged = loggedTimes.length ? Math.max(...loggedTimes) : undefined;
+                let isCurrent = this.isActive && !this.completion.isActive
+                    && section.exercises.some(x => x.idWorkoutExercise == activeExerciseID);
+                let end = isCurrent ? this.now : lastLogged;
+                if (end !== undefined) {
+                    times[section.id] = formatDuration(end - previousEnd);
+                }
+                if (lastLogged !== undefined) previousEnd = lastLogged;
+            });
+            return times;
+        },
         /* Section types the workout doesn't have yet */
         newSectionTypes() {
             return workoutSectionTypes.filter(type => !this.sections.some(section => section.idSectionType == type.id));
@@ -249,6 +291,19 @@ export default {
         closeMenu() {
             this.menu.isShown = false;
         },
+        loadLoopsOverride() {
+            let saved = null;
+            try {
+                saved = localStorage.getItem(`workout-active-circuit-loops-${this.id}`);
+            } catch { /* fall back to the default */ }
+            this.loopsOverride = (saved == null) ? undefined : saved == 'true';
+        },
+        toggleLoops() {
+            this.loopsOverride = !this.showLoops;
+            try {
+                localStorage.setItem(`workout-active-circuit-loops-${this.id}`, this.loopsOverride);
+            } catch { /* not saved; the toggle still applies until the panel changes workout */ }
+        },
         toggleSettings() {
             this.closeMenu();
             this.settings.isShown = !this.settings.isShown;
@@ -272,9 +327,18 @@ export default {
         id(value) {
             let exercise = this.workoutStore.getActiveExercise(value);
             this.appStore.setActiveExercise(exercise.idWorkoutExercise);
-
+            this.loadLoopsOverride();
         }
     }
+}
+
+/* 6:12, or 1:04:09 past an hour */
+function formatDuration(ms) {
+    let seconds = Math.max(0, Math.floor(ms / 1000));
+    let hours = Math.floor(seconds / 3600);
+    let minutes = Math.floor((seconds % 3600) / 60);
+    let secs = String(seconds % 60).padStart(2, '0');
+    return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`;
 }
 
 /* Same as starting from the workout list: starts a copy, which replaces this workout in the panel */
@@ -485,6 +549,36 @@ function saveSettings() {
 
 .context-item.section-type {
     padding-left: 36px;
+}
+
+.switch {
+    position: relative;
+    width: 28px;
+    height: 16px;
+    margin-left: 8px;
+    border-radius: 8px;
+    background-color: #CED4DA;
+    transition: background-color .2s;
+}
+
+.switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: white;
+    transition: transform .2s;
+}
+
+.switch.on {
+    background-color: #0D6EFD;
+}
+
+.switch.on::after {
+    transform: translateX(12px);
 }
 
 .context-menu .divider {

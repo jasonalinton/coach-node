@@ -44,7 +44,9 @@ export default {
             appStore: undefined,
             workoutStore: undefined,
             activeSetID: undefined,
-            isLogged: false
+            isLogged: false,
+            /* A set was just logged here; move on once the updated sets arrive */
+            isAdvancePending: false
         }
     },
     created: function() {
@@ -123,12 +125,38 @@ export default {
             if (this.activeSet) {
                 this.isLogged = true;
                 let completedAt = (this.activeSet.iteration) ? undefined : new Date();
+                if (completedAt) this.isAdvancePending = true;
                 this.workoutStore.logSet(this.activeSet.id, completedAt);
             }
         },
         logAllSets() {
             this.isLogged = true;
+            this.isAdvancePending = true;
             this.workoutStore.logAllSets(this.activeExercise.idWorkoutExercise);
+        },
+        /* Round-robin through the circuit: the next exercise in it with sets left, wrapping to the top.
+         * Once the circuit is done, the next exercise in the workout with sets left.
+         * Returns false when the quick log should stay on this exercise */
+        advance() {
+            let workout = this.workoutStore.getWorkout(this.idWorkout);
+            if (!workout) return false;
+            let ordered = workout.sections.flatMap(section => [...section.exercises]
+                .sort((a, b) => ((a.circuit ?? 0) - (b.circuit ?? 0)) || ((a.position ?? 0) - (b.position ?? 0)))
+                .map(exercise => ({ exercise, idSection: section.id })));
+            let index = ordered.findIndex(x => x.exercise.idWorkoutExercise == this.idActiveExercise);
+            if (index == -1) return false;
+
+            let current = ordered[index];
+            let hasSetsLeft = x => x.exercise.sets.some(set => set.iteration == undefined);
+            let circuit = ordered.filter(x => x.idSection == current.idSection
+                && (x.exercise.circuit ?? 0) == (current.exercise.circuit ?? 0));
+            let at = circuit.indexOf(current);
+            let next = [...circuit.slice(at + 1), ...circuit.slice(0, at + 1)].find(hasSetsLeft)
+                ?? ordered.slice(index + 1).find(hasSetsLeft);
+            if (!next || next === current) return false;
+
+            this.appStore.setActiveExercise(next.exercise.idWorkoutExercise);
+            return true;
         },
         // selectPreviousSet() {
         //     let id = this.workoutStore.getPreviousSetID(this.activeSet.id);
@@ -146,7 +174,10 @@ export default {
     },
     watch: {
         sets() {
-            let set = undefined;
+            if (this.isAdvancePending) {
+                this.isAdvancePending = false;
+                if (this.advance()) return;
+            }
             for (let i = 0; i < this.sets.length; i++) {
                 if (this.sets[i].iteration == undefined) {
                     this.activeSetID = this.sets[i].id;

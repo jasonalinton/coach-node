@@ -10,7 +10,7 @@
             <div class="d-flex flex-row overflow-hidden">
                 <img v-if="thumbnailUrl" class="image flex-shrink-0" :src="thumbnailUrl" :alt="exercise.name" />
                 <span v-else class="image flex-shrink-0"></span>
-                <div class="label d-flex flex-column">
+                <div class="label d-flex flex-column" :class="{ 'loop': showLoop }">
                     <span class="name">{{ exercise.name }}</span>
                     <div class="d-flex flex-row">
                         <span class="set-count">
@@ -45,7 +45,9 @@ export default {
     components: {  },
     props: {
         exercise: Object,
-        isActive: Boolean
+        isActive: Boolean,
+        /* Leaves room between the thumbnail and the text for the section's CircuitLoop */
+        showLoop: Boolean
     },
     data: function () {
         return {
@@ -171,6 +173,7 @@ function onDragEnd(ev) {
     padding: 8px 12px;
     /* padding-right: 0px; */
     cursor: default;
+    transition: background-color .3s ease-out, box-shadow .3s ease-out;
 }
 
 .exercise-card:hover {
@@ -256,6 +259,10 @@ img.image {
     margin: auto 0 auto 6px;
     text-align: start;
     overflow: hidden;
+}
+
+.label.loop {
+    margin-left: 36px;
 }
 
 .name {

@@ -3,7 +3,10 @@
         <div class="header d-flex flex-row align-items-center position-relative"
              @click="clickSection">
             <span class="name flex-grow-1 text-start">{{ sectionName }}</span>
-            <span class="progress-text me-2">{{ progress }}</span>
+            <span v-if="time" class="time-text d-flex flex-row align-items-center me-2" title="Time in section">
+                <svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.8" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M6 3.4V6l1.8 1.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                {{ time }}
+            </span>
             <button class="menu-button" :class="{ 'open': isMenuShown }" type="button" title="Section menu"
                     @click.stop="isMenuShown = !isMenuShown">
                 <svg width="20" height="20" viewBox="0 0 20 20"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg>
@@ -22,13 +25,13 @@
                 </button>
             </div>
         </div>
-        <div v-if="settings.isOpen" class="d-felx flex-column">
-            <ExerciseCard class="exercise-card" v-for="exercise in exercises"
-                          :exercise="exercise" :isActive="isActive"
-                          @selectExercise="selectExercise($event)"/>
-            <!-- <div class="exercise-card" v-for="exercise in exercises">
-                {{ exercise.name }}
-            </div> -->
+        <div v-if="settings.isOpen" class="d-flex flex-column">
+            <div v-for="circuit in circuits" :key="circuit.circuit" class="circuit position-relative">
+                <ExerciseCard class="exercise-card" v-for="exercise in circuit.exercises" :key="exercise.idWorkoutExercise"
+                              :exercise="exercise" :isActive="isActive" :showLoop="showLoops"
+                              @selectExercise="selectExercise($event)"/>
+                <CircuitLoop v-if="showLoops" :exercises="circuit.exercises" :isActive="isActive" />
+            </div>
         </div>
     </div>
 </template>
@@ -37,16 +40,20 @@
 import { useAppStore } from '@/store/appStore'
 import { useWorkoutStore } from '@/store/workoutStore';
 import ExerciseCard from './ExerciseCard.vue';
+import CircuitLoop from './CircuitLoop.vue';
 import { workoutSectionTypes } from '../../../../model/types';
 import { clone } from '../../../../../utility';
 
 export default {
     name: 'WorkoutSection',
-    components: { ExerciseCard },
+    components: { ExerciseCard, CircuitLoop },
     props: {
         section: Object,
         isActive: Boolean,
-        settings: Object
+        settings: Object,
+        showLoops: Boolean,
+        /* Time spent in the section, e.g. "6:12"; hidden when undefined */
+        time: String
     },
     data: function () {
         return {
@@ -90,10 +97,18 @@ export default {
             });
             return exercises;
         },
-        progress() {
-            let sets = (this.workoutStore) ? this.exercises.flatMap(x => this.workoutStore.getSets(x.idWorkoutExercise)) : [];
-            let completedCount = sets.filter(set => set.iteration?.completedAt).length;
-            return `${completedCount}/${sets.length} sets`;
+        /* Consecutive exercises with the same circuit number */
+        circuits() {
+            let circuits = [];
+            this.exercises.forEach(exercise => {
+                let last = circuits.at(-1);
+                if (last && last.circuit == (exercise.circuit ?? 0)) {
+                    last.exercises.push(exercise);
+                } else {
+                    circuits.push({ circuit: exercise.circuit ?? 0, exercises: [exercise] });
+                }
+            });
+            return circuits;
         }
     },
     methods: {
@@ -149,10 +164,12 @@ export default {
     font-weight: 600;
 }
 
-.progress-text {
+.time-text {
+    gap: 4px;
     font-size: 12px;
     line-height: 16px;
     color: #6C757D;
+    font-variant-numeric: tabular-nums;
 }
 
 .menu-button {
