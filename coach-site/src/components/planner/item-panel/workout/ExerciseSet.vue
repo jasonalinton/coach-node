@@ -76,10 +76,14 @@ export default {
         /* Parent shows the variation picker as a sheet; emit instead of opening inline */
         variationSheet: Boolean,
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             showVariationSelector: false,
             isProcessing: false,
             /* Local edits, so a store refresh from another set's save doesn't overwrite them */
@@ -88,8 +92,6 @@ export default {
         }
     },
     created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
         this.syncForm();
     },
     watch: {
@@ -114,11 +116,9 @@ export default {
             }
         },
         potentialVariations() {
-            if (this.workoutStore) {
-                let exercise = clone(this.workoutStore.getExercise(this.idExercise));
-                let variations = exercise.variations;
-                return variations;
-            }
+            let exercise = clone(this.workoutStore.getExercise(this.idExercise));
+            let variations = exercise.variations;
+            return variations;
             return [];
         },
         isComplete() {

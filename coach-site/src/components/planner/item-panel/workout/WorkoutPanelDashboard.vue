@@ -30,13 +30,14 @@ export default {
     props: {
         
     },
+    setup() {
+        return {
+            appStore: useAppStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined
         }
-    },
-    created: function() {
-        this.appStore = useAppStore();
     },
     methods: {
         selectView(view) {

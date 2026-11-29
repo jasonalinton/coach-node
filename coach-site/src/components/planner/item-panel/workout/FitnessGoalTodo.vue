@@ -62,6 +62,9 @@
 </template>
 
 <script>
+import { usePlannerStore } from '@/store/plannerStore';
+import { useTodoStore } from '@/store/todoStore';
+import { useWorkoutStore } from '@/store/workoutStore';
 import { firstDayOfWeek, lastDayOfWeek, today, sum, sortAsc} from '../../../../../utility';
 
 
@@ -71,42 +74,34 @@ export default {
     props: {
         timePairTodo: Object
     },
+    setup() {
+        return {
+            plannerStore: usePlannerStore(),
+            todoStore: useTodoStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            plannerStore: undefined,
-            todoStore: undefined,
-            workoutStore: undefined,
             showForm: false
         }
     },
-    created: async function() {
-        let plannerStore = await import(`@/store/plannerStore`);
-        this.plannerStore = plannerStore.usePlannerStore();
-    
-        let todoStore = await import(`@/store/todoStore`);
-        this.todoStore = todoStore.useTodoStore();
-
-        let workoutStore = await import(`@/store/workoutStore`);
-        this.workoutStore = workoutStore.useWorkoutStore();
-    },
     computed: {
         selectedDate() {
-            return (this.plannerStore) ? this.plannerStore.selectedDate : today();
+            return this.plannerStore.selectedDate;
         },
         start() {
-            return (this.plannerStore) ? firstDayOfWeek(this.selectedDate) : today()
+            return firstDayOfWeek(this.selectedDate)
         },
         end() {
-            return (this.plannerStore) ? lastDayOfWeek(this.selectedDate) : today()
+            return lastDayOfWeek(this.selectedDate)
         },
         idTodo() {
             return this.timePairTodo.todoID;
         },
         exercise() {
-            if (this.workoutStore) {
-                let exercise = this.workoutStore.getExerciseForTodo(this.idTodo);
-                return exercise;
-            }
+            let exercise = this.workoutStore.getExerciseForTodo(this.idTodo);
+            return exercise;
             return undefined;
         },
         exerciseName() {

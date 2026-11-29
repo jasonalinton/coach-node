@@ -41,6 +41,7 @@
 
 <script>
 import { useAppStore } from '@/store/appStore'
+import { useWorkoutStore } from '@/store/workoutStore';
 import WorkoutItem from './WorkoutItem.vue';
 import WorkoutForm from './WorkoutForm.vue';
 import WorkoutActive from './WorkoutActive.vue';
@@ -50,10 +51,14 @@ import { sortDesc, sortAsc } from '../../../../../utility.js';
 export default {
     name: 'WorkoutList',
     components: { WorkoutItem, WorkoutForm, WorkoutActive, SpinningLoader },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             selectedPanel: "list",
             selectedWorkoutID: undefined,
             loadingMore: false,
@@ -62,10 +67,7 @@ export default {
             scrollThreshold: 200
         };
     },
-    created: async function () {
-        this.appStore = useAppStore();
-        let workoutStore = await import(`@/store/workoutStore`);
-        this.workoutStore = workoutStore.useWorkoutStore();
+    created: function () {
         this.$nextTick(() => this.maybeLoadMore());
     },
     mounted: function () {
@@ -78,12 +80,7 @@ export default {
     },
     computed: {
         workouts() {
-            if (this.workoutStore) {
-                let workouts = this.workoutStore.getWorkouts();
-                return workouts;
-            } else {
-                return [];
-            }
+            return this.workoutStore.getWorkouts();
         },
         templates() {
             let templates = this.workouts.filter(x => x.isTemplate);
@@ -120,7 +117,6 @@ export default {
         },
         async loadMoreRecents() {
             if (this.loadingMore || !this.hasMoreRecents) return;
-            if (!this.workoutStore) return; // created() still awaiting the store import
 
             let before = this.workoutStore.loadedRange.startAt;
             if (!before) return; // fill() hasn't seeded loadedRange yet

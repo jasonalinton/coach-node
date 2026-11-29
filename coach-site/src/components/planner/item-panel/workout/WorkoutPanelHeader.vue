@@ -22,9 +22,13 @@ const SORT_ITEMS = [
 export default {
     name: 'WorkoutPanelHeader',
     components: { ItemPanelHeader },
-    data: function () {
+    setup() {
         return {
             appStore: useAppStore()
+        };
+    },
+    data: function () {
+        return {
         }
     },
     computed: {

@@ -225,11 +225,15 @@ import { clone } from '../../../../../utility';
 export default {
     name: 'WorkoutExercise2',
     components: { ExerciseSet },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore(),
+            mediaStore: useMediaStore()
+        };
+    },
     data() {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
-            mediaStore: undefined,
             activeSetID: undefined,
             restRemaining: undefined,
             restTotal: undefined,
@@ -256,11 +260,6 @@ export default {
             audioContext: null,
         };
     },
-    created() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
-        this.mediaStore = useMediaStore();
-    },
     beforeUnmount() {
         this.stopTempo();
         this.resetRest();
@@ -276,16 +275,16 @@ export default {
     },
     computed: {
         id() {
-            return this.appStore?.itemPanel.workout.selectedExerciseID;
+            return this.appStore.itemPanel.workout.selectedExerciseID;
         },
         idWorkout() {
-            return this.appStore?.itemPanel.workout.selectedWorkoutID;
+            return this.appStore.itemPanel.workout.selectedWorkoutID;
         },
         name() {
             return this.exercise?.name ?? 'Loading...';
         },
         workoutExercise() {
-            if (this.workoutStore && this.id) {
+            if (this.id) {
                 return this.workoutStore.getWorkoutExercise(this.id, this.idWorkout);
             }
             return undefined;
@@ -387,10 +386,10 @@ export default {
         },
         /* Read through the store (not a local copy) so SignalR status updates, e.g. processing -> ready, show up */
         demoMedia() {
-            return this.mediaStore?.getMedia(this.exercise?.idDemoMediaAsset);
+            return this.mediaStore.getMedia(this.exercise?.idDemoMediaAsset);
         },
         thumbnailMedia() {
-            return this.mediaStore?.getMedia(this.exercise?.idThumbnailMediaAsset);
+            return this.mediaStore.getMedia(this.exercise?.idThumbnailMediaAsset);
         },
         demoEmbedUrl() {
             const url = this.demoMedia?.embedUrl;
@@ -455,11 +454,11 @@ export default {
             }
         },
         'exercise.idDemoMediaAsset': {
-            handler(id) { this.mediaStore?.ensure(id); },
+            handler(id) { this.mediaStore.ensure(id); },
             immediate: true,
         },
         'exercise.idThumbnailMediaAsset': {
-            handler(id) { this.mediaStore?.ensure(id); },
+            handler(id) { this.mediaStore.ensure(id); },
             immediate: true,
         },
         restRemaining(value) {

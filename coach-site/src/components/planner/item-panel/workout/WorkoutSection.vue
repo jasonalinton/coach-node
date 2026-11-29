@@ -55,18 +55,18 @@ export default {
         /* Time spent in the section, e.g. "6:12"; hidden when undefined */
         time: String
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: null,
             workoutSectionTypes: clone(workoutSectionTypes),
             addedExercises: [],
             isMenuShown: false
         }
-    },
-    created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
     },
     mounted: function() {
         document.addEventListener('click', this.closeMenu);
@@ -81,16 +81,14 @@ export default {
         },
         exercises() {
             let exercises = [];
-            if (this.workoutStore) {
-                this.section.exercises.forEach(x => {
-                    let exercisesModel = this.workoutStore.getExercise(x.id);
-                    let exercise = {
-                        ...x,
-                        ...exercisesModel
-                    };
-                    exercises.push(exercise);
-                })
-            }
+            this.section.exercises.forEach(x => {
+                let exercisesModel = this.workoutStore.getExercise(x.id);
+                let exercise = {
+                    ...x,
+                    ...exercisesModel
+                };
+                exercises.push(exercise);
+            })
             exercises.sort((a, b) => {
                 if ((a.circuit ?? 0) !== (b.circuit ?? 0)) return (a.circuit ?? 0) - (b.circuit ?? 0);
                 return (a.position ?? 0) - (b.position ?? 0);

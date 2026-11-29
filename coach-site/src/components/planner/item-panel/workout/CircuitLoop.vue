@@ -30,11 +30,14 @@ export default {
         exercises: Array,
         isActive: Boolean
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            /* Created here, not in created(): the completedCounts watcher reads the store before created() runs */
-            appStore: useAppStore(),
-            workoutStore: useWorkoutStore(),
             WIDTH: 20,
             X1: 4,
             X2: 16,
@@ -68,7 +71,7 @@ export default {
             return `M ${this.X1 - k} ${this.arrowTip - k} L ${this.X1} ${this.arrowTip} L ${this.X1 + k} ${this.arrowTip - k}`;
         },
         activeExerciseID() {
-            return this.appStore?.itemPanel.workout.activeExerciseID;
+            return this.appStore.itemPanel.workout.activeExerciseID;
         },
         completedCounts() {
             let counts = {};

@@ -54,37 +54,32 @@ export default {
             default: () => { return []}
         }
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             searchTerm: "",
             selectedExerciseID: undefined,
             exerciseList: [],
             newlySelectedIDs: []
         }
     },
-    created: function() {
-       this.appStore = useAppStore();
-       this.workoutStore = useWorkoutStore();
-
-    },
     computed: {
         isSelector() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.exerciseList.isSelector : false;
+            return this.appStore.itemPanel.workout.exerciseList.isSelector;
         },
         exercises() {
-            if (this.workoutStore) {
-                let exercises = clone(this.workoutStore.getExercises());
-                if (this.isSelector) {
-                    exercises.forEach(e => { 
-                        e.isSelected = (this.selectedIDs.includes(e.id) || this.newlySelectedIDs.includes(e.id));
-                    });
-                }
-                return clone(exercises);
-            } else {
-                return [];
+            let exercises = clone(this.workoutStore.getExercises());
+            if (this.isSelector) {
+                exercises.forEach(e => {
+                    e.isSelected = (this.selectedIDs.includes(e.id) || this.newlySelectedIDs.includes(e.id));
+                });
             }
+            return clone(exercises);
         }
     },
     methods: {

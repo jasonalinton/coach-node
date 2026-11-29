@@ -49,18 +49,17 @@ export default {
         /* Leaves room between the thumbnail and the text for the section's CircuitLoop */
         showLoop: Boolean
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore(),
+            mediaStore: useMediaStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: null,
-            /* Created here, not in created(): the immediate media watchers run before created() */
-            mediaStore: useMediaStore(),
             dragPosition: ""
         }
-    },
-    created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
     },
     computed: {
         setCount() {
@@ -79,22 +78,22 @@ export default {
         },
         /* The exercise the quick log is on; only marked while the workout is active */
         isCurrent() {
-            return this.isActive && this.appStore?.itemPanel.workout.activeExerciseID == this.exercise.idWorkoutExercise;
+            return this.isActive && this.appStore.itemPanel.workout.activeExerciseID == this.exercise.idWorkoutExercise;
         },
         /* Same fallback as WorkoutExercise2: the thumbnail, else the demo's poster frame */
         thumbnailUrl() {
-            const thumbnail = this.mediaStore?.getMedia(this.exercise.idThumbnailMediaAsset);
-            const demo = this.mediaStore?.getMedia(this.exercise.idDemoMediaAsset);
+            const thumbnail = this.mediaStore.getMedia(this.exercise.idThumbnailMediaAsset);
+            const demo = this.mediaStore.getMedia(this.exercise.idDemoMediaAsset);
             return thumbnail?.posterUrl || thumbnail?.url || demo?.posterUrl || undefined;
         }
     },
     watch: {
         'exercise.idThumbnailMediaAsset': {
-            handler(id) { this.mediaStore?.ensure(id); },
+            handler(id) { this.mediaStore.ensure(id); },
             immediate: true,
         },
         'exercise.idDemoMediaAsset': {
-            handler(id) { this.mediaStore?.ensure(id); },
+            handler(id) { this.mediaStore.ensure(id); },
             immediate: true,
         },
     },

@@ -63,9 +63,13 @@ export default {
         exerciseVariation: Object,
         exercise: Object
     },
+    setup() {
+        return {
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            workoutStore: null,
             variation: undefined,
             types: clone(exerciseVariationTypes),
             name: {
@@ -91,7 +95,6 @@ export default {
         }
     },
     created: function() {
-        this.workoutStore = useWorkoutStore();
         this.setProps();
     },
     methods: {

@@ -57,10 +57,14 @@ export default {
             default: true
         }
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             lastPanel: "",
             panelQueue: [ ],
             workoutView: {
@@ -72,16 +76,14 @@ export default {
         }
     },
     created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
         this.workoutStore.initialize();
     },
     computed: {
         selectedView() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.selectedView : undefined;
+            return this.appStore.itemPanel.workout.selectedView;
         },
         designVariants() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.designVariants : {};
+            return this.appStore.itemPanel.workout.designVariants;
         }
     },
     methods: {

@@ -39,26 +39,26 @@ export default {
         elapsed: String
     },
     emits: ['stop'],
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             activeSetID: undefined,
             isLogged: false,
             /* A set was just logged here; move on once the updated sets arrive */
             isAdvancePending: false
         }
     },
-    created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
-    },
     computed: {
         idWorkout() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.selectedWorkoutID : undefined;
+            return this.appStore.itemPanel.workout.selectedWorkoutID;
         },
         idActiveExercise() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.activeExerciseID : undefined;
+            return this.appStore.itemPanel.workout.activeExerciseID;
         },
         activeExercise() {
             if (this.idActiveExercise) {

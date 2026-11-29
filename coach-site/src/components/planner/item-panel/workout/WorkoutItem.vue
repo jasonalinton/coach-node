@@ -27,16 +27,18 @@ export default {
     props: {
         workout: Object
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            workoutStore: null,   
-            appStore: null,   
             now: Date.now()         
         }
     },
     created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
         var _this = this
         setInterval(function () {
             _this.now = Date.now()

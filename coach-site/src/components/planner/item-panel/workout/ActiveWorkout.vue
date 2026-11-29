@@ -184,10 +184,14 @@ import { workoutSectionTypes } from '../../../../model/types'
 
 export default {
     name: 'ActiveWorkout',
+    setup() {
+        return { 
+            appStore: useAppStore(), 
+            workoutStore: useWorkoutStore() 
+        };
+    },
     data() {
         return {
-            appStore: null,
-            workoutStore: null,
             now: Date.now(),
             nowInterval: null,
             sectionTypes: [...workoutSectionTypes],
@@ -209,8 +213,6 @@ export default {
         }
     },
     created() {
-        this.appStore = useAppStore()
-        this.workoutStore = useWorkoutStore()
         this.nowInterval = setInterval(() => { this.now = Date.now() }, 1000)
     },
     beforeUnmount() {
@@ -219,10 +221,10 @@ export default {
     },
     computed: {
         id() {
-            return this.appStore?.itemPanel.workout.selectedWorkoutID
+            return this.appStore.itemPanel.workout.selectedWorkoutID
         },
         workout() {
-            if (this.workoutStore && this.id) {
+            if (this.id) {
                 return this.workoutStore.getWorkout(this.id)
             }
             return null
@@ -249,7 +251,7 @@ export default {
             return null
         },
         activeExerciseId() {
-            return this.appStore?.itemPanel.workout.activeExerciseID
+            return this.appStore.itemPanel.workout.activeExerciseID
         },
         activeExercise() {
             if (!this.activeExerciseId || !this.sections.length) return null
@@ -286,7 +288,6 @@ export default {
             return type?.text || section.name || 'Section'
         },
         getSectionExercises(section) {
-            if (!this.workoutStore) return []
             return (section.exercises || []).map(x => {
                 const model = this.workoutStore.getExercise(x.id)
                 return { ...x, ...(model || {}) }

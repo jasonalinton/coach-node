@@ -18,41 +18,32 @@
 </template>
 
 <script>
+import { useAppStore } from '@/store/appStore';
+import { usePlannerStore } from '@/store/plannerStore';
+import { useGoalStore } from '@/store/goalStore';
 import FitnessGoalTodo from './FitnessGoalTodo.vue';
 
 export default {
     name: 'FitnessGoals',
     components: { FitnessGoalTodo },
     props: {
-        
-    },
-    data: function () {
-        return {
-            appStore: undefined,
-            plannerStore: undefined,
-            goalStore: undefined,
-        }
-    },
-    created: async function() {
-        let appStore = await import(`@/store/appStore`);
-        this.appStore = appStore.useAppStore();
 
-        let plannerStore = await import(`@/store/plannerStore`);
-        this.plannerStore = plannerStore.usePlannerStore();
-    
-        let goalStore = await import(`@/store/goalStore`);
-        this.goalStore = goalStore.useGoalStore();
+    },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            plannerStore: usePlannerStore(),
+            goalStore: useGoalStore()
+        };
     },
     computed: {
         selectedDate() {
-            return (this.plannerStore) ? this.plannerStore.selectedDate : today();
+            return this.plannerStore.selectedDate;
         },
         goals() {
-            if (this.goalStore) {
-                let goals = this.goalStore.getFitnessGoals();
-                goals = goals.filter(this.isGoalActive);
-                return goals;
-            }
+            let goals = this.goalStore.getFitnessGoals();
+            goals = goals.filter(this.isGoalActive);
+            return goals;
         }
     },
     methods: {

@@ -162,17 +162,19 @@ export default {
         },
     },
     created: function() {
-        this.appStore = useAppStore();
 
-        this.workoutStore = useWorkoutStore();
         if (this.editingSetID == this.set.id) {
             this.isEditing = true;
         }
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: null,
             isEditing: false,
             showCheckbox: false,
             showVariationSelector: false,
@@ -181,7 +183,7 @@ export default {
     },
     computed: {
         isExtraSmall() {
-            return (this.appStore) ? this.appStore.isExtraSmall : true;
+            return this.appStore.isExtraSmall;
         },
         rest() {
             if (this.set.restSeconds) {
@@ -208,11 +210,9 @@ export default {
             }
         },
         potentialVariations() {
-            if (this.workoutStore) {
-                let exercise = clone(this.workoutStore.getExercise(this.exerciseID));
-                let variations = exercise.variations;
-                return variations;
-            }
+            let exercise = clone(this.workoutStore.getExercise(this.exerciseID));
+            let variations = exercise.variations;
+            return variations;
             return [];
         },
         variationIDs() {

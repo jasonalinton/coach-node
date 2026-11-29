@@ -73,9 +73,13 @@ export default {
         isActive: Boolean,
         isComplete: Boolean
     },
+    setup() {
+        return {
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            workoutStore: undefined,
             setsShown: false,
             showOptions: false,
             showReps: false,
@@ -87,7 +91,6 @@ export default {
         }
     },
     created: function() {
-        this.workoutStore = useWorkoutStore();
         let _this = this;
         if (this.exercise.sets.value.length == 0) {
             this.$emit("addDefaultSet", this.exercise.exercise.id);

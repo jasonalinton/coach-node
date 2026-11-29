@@ -49,31 +49,27 @@ export default {
             default: () => []
         },
     },
+    setup() {
+        return {
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            workoutStore: undefined,
             selectedPanel: "list",
             searchTerm: "",
             variationList: []
         }
     },
-    created: function() {
-       this.workoutStore = useWorkoutStore();
-
-    },
     computed: {
         variations() {
-            if (this.workoutStore) {
-                let _this = this;
-                let variations = clone(this.workoutStore.getVariations());
-                variations.forEach(v => {
-                    let index = _this.selectedVariations.findIndex(x => x.name == v.name && x.type && x.type.id == v.type.id);
-                    v.isSelected = (index > -1) ? true : false;
-                })
-                return variations;
-            } else {
-                return [];
-            }
+            let _this = this;
+            let variations = clone(this.workoutStore.getVariations());
+            variations.forEach(v => {
+                let index = _this.selectedVariations.findIndex(x => x.name == v.name && x.type && x.type.id == v.type.id);
+                v.isSelected = (index > -1) ? true : false;
+            })
+            return variations;
         },
     },
     methods: {

@@ -46,34 +46,33 @@ export default {
             default: function() { return [] }
         }
     },
+    setup() {
+        return {
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            workoutStore: null,
             muscleGroups: [],
         }
     },
     created: function() {
-        this.workoutStore = useWorkoutStore();
         this.setItems();
     },
     methods: {
         setItems() {
-            if (this.workoutStore) {
-                let muscleGroups = clone(this.workoutStore.getMuscleGroups());
-                muscleGroups.forEach(mg => {
-                    let selectedGroup = this.selectedGroups.find(x => x.id == mg.id);
-                    if (selectedGroup) {
-                        mg.isSelected = true;
-                        mg.isPrimary = selectedGroup.isPrimary;
-                        mg.isSecondary = selectedGroup.isSecondary;
-                    } else {
-                        mg.isSelected = false;
-                    }
-                })
-                this.muscleGroups = muscleGroups;
-            } else {
-                this.muscleGroups = [];
-            }
+            let muscleGroups = clone(this.workoutStore.getMuscleGroups());
+            muscleGroups.forEach(mg => {
+                let selectedGroup = this.selectedGroups.find(x => x.id == mg.id);
+                if (selectedGroup) {
+                    mg.isSelected = true;
+                    mg.isPrimary = selectedGroup.isPrimary;
+                    mg.isSecondary = selectedGroup.isSecondary;
+                } else {
+                    mg.isSelected = false;
+                }
+            })
+            this.muscleGroups = muscleGroups;
         },
         muscleGroupClicked(item) {
             if (item.isSelected) {

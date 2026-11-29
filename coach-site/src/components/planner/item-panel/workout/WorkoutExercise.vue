@@ -112,10 +112,14 @@ export default {
     props: {
         
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             activeSetID: undefined,
             restRemaining: undefined,
             restIntervalID: undefined,
@@ -129,17 +133,15 @@ export default {
         }
     },
     created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
 
         // this.setRest();
     },
     computed: {
         id() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.selectedExerciseID : undefined;
+            return this.appStore.itemPanel.workout.selectedExerciseID;
         },
         idWorkout() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.selectedWorkoutID : undefined;
+            return this.appStore.itemPanel.workout.selectedWorkoutID;
         },
         name() {
             return (this.exercise) ? this.exercise.name : "Loading..."
@@ -155,7 +157,7 @@ export default {
             return undefined;
         },
         workoutExercise() {
-            if (this.workoutStore && this.id) {
+            if (this.id) {
                 let workoutExercise = this.workoutStore.getWorkoutExercise(this.id, this.idWorkout);
                 return workoutExercise;
             }

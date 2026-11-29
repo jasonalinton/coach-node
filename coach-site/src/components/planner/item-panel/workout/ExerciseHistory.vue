@@ -155,10 +155,14 @@ export default {
     components: { },
     props: {
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             CHART,
             scopeIDs: [],
             isLoading: false,
@@ -170,17 +174,15 @@ export default {
         }
     },
     created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
         this.scopeIDs = [...(this.appStore.itemPanel.workout.exerciseHistory.variationIDs ?? [])];
         this.load();
     },
     computed: {
         idExercise() {
-            return this.appStore?.itemPanel.workout.exerciseHistory.idExercise;
+            return this.appStore.itemPanel.workout.exerciseHistory.idExercise;
         },
         exercise() {
-            return this.workoutStore?.getExercise(this.idExercise);
+            return this.workoutStore.getExercise(this.idExercise);
         },
         exerciseName() {
             return this.exercise?.name ?? 'Exercise';
@@ -190,7 +192,7 @@ export default {
         },
         /* The workout exercise history was opened from, when it is this exercise */
         workoutExercise() {
-            const workoutPanel = this.appStore?.itemPanel.workout;
+            const workoutPanel = this.appStore.itemPanel.workout;
             if (!workoutPanel?.selectedExerciseID) return undefined;
             const workoutExercise = this.workoutStore.getWorkoutExercise(workoutPanel.selectedExerciseID, workoutPanel.selectedWorkoutID);
             return (workoutExercise?.idExercise == this.idExercise) ? workoutExercise : undefined;

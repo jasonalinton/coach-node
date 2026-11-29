@@ -129,10 +129,14 @@ const GRIP_DOTS = [[2, 3], [8, 3], [2, 8], [8, 8], [2, 13], [8, 13]];
 
 export default {
     name: 'WorkoutSectionForm',
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data() {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             GRIP_DOTS,
             modeOptions: [{ id: 'exercises', text: 'Exercises' }, { id: 'circuits', text: 'Circuits' }],
             mode: 'exercises',
@@ -150,8 +154,6 @@ export default {
         };
     },
     created() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
         this.init();
     },
     beforeUnmount() {
@@ -169,11 +171,11 @@ export default {
     },
     computed: {
         workout() {
-            const id = this.appStore?.itemPanel.workout.selectedWorkoutID;
-            return this.workoutStore?.workouts.find(x => x.id == id);
+            const id = this.appStore.itemPanel.workout.selectedWorkoutID;
+            return this.workoutStore.workouts.find(x => x.id == id);
         },
         section() {
-            const id = this.appStore?.itemPanel.workout.sectionFormID;
+            const id = this.appStore.itemPanel.workout.sectionFormID;
             return this.workout?.sections.find(x => x.id == id);
         },
         sectionSignature() {

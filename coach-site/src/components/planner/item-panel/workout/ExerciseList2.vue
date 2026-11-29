@@ -237,11 +237,15 @@ export default {
             }
         }
     },
-    data: function () {
+    setup() {
         return {
             appStore: useAppStore(),
             workoutStore: useWorkoutStore(),
-            mediaStore: useMediaStore(),
+            mediaStore: useMediaStore()
+        };
+    },
+    data: function () {
+        return {
             MEASURES,
             step: 'pick',
             searchTerm: "",

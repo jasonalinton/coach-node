@@ -15,13 +15,15 @@ export default {
     props: {
         
     },
+    setup() {
+        return {
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
             title: "Workout Dashboard",
         }
-    },
-    created: function() {
-        this.workoutStore = useWorkoutStore();
     },
     methods: {
         

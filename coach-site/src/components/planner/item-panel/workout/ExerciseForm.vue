@@ -121,10 +121,14 @@ export default {
             default: -1
         }
     },
+    setup() {
+        return {
+            workoutStore: useWorkoutStore(),
+            mediaStore: useMediaStore()
+        };
+    },
     data: function () {
         return {
-            workoutStore: null,
-            mediaStore: null,
             exercise: null,
             demoMedia: null,
             thumbnailMedia: null,
@@ -163,8 +167,6 @@ export default {
         }
     },
     created: function() {
-        this.workoutStore = useWorkoutStore();
-        this.mediaStore = useMediaStore();
         this.setProps();
     },
     computed: {

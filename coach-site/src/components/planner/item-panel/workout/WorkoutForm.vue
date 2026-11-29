@@ -111,10 +111,14 @@ export default {
             default: -1
         }
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: null,
-            workoutStore: null,
             selectedPanel: "form",
             now: Date.now(),
             startAt: {
@@ -165,8 +169,6 @@ export default {
         };
     },
     created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
         var _this = this
         setInterval(function () {
             _this.now = Date.now()
@@ -174,13 +176,11 @@ export default {
     },
     computed: {
         workout() {
-            if (this.workoutStore) {
-                if (this.id > 0) {
-                    let workout = this.workoutStore.getWorkout(this.id);
-                    return clone(workout);
-                } else {
-                    this.setProps();
-                }
+            if (this.id > 0) {
+                let workout = this.workoutStore.getWorkout(this.id);
+                return clone(workout);
+            } else {
+                this.setProps();
             }
             return undefined;
         },

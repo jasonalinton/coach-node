@@ -532,10 +532,14 @@ import { getMonthDateYearShort } from '../../../../../utility/timeUtility';
 
 export default {
     name: 'WorkoutExercise3',
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data() {
         return {
-            appStore: undefined,
-            workoutStore: undefined,
             activeSetID: undefined,
             restRemaining: undefined,
             restTotal: undefined,
@@ -562,10 +566,6 @@ export default {
             loopsRemaining: 1,
         };
     },
-    created() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
-    },
     mounted() {
         if (this.workoutExercise) {
             this.initLocalSettings();
@@ -577,13 +577,13 @@ export default {
     },
     computed: {
         id() {
-            return this.appStore?.itemPanel.workout.selectedExerciseID;
+            return this.appStore.itemPanel.workout.selectedExerciseID;
         },
         idWorkout() {
-            return this.appStore?.itemPanel.workout.selectedWorkoutID;
+            return this.appStore.itemPanel.workout.selectedWorkoutID;
         },
         workoutExercise() {
-            if (this.workoutStore && this.id) {
+            if (this.id) {
                 return this.workoutStore.getWorkoutExercise(this.id, this.idWorkout);
             }
             return undefined;

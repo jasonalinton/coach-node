@@ -273,10 +273,14 @@ const GOAL_ICONS = {
 
 export default {
     name: 'WorkoutDashboard',
+    setup() {
+        return {
+            workoutStore: useWorkoutStore(),
+            appStore: useAppStore()
+        };
+    },
     data() {
         return {
-            workoutStore: undefined,
-            appStore: undefined,
             isLightTheme: localStorage.getItem('workout-dashboard-theme') === 'light',
             timerTick: 0,
             timerInterval: null,
@@ -303,8 +307,6 @@ export default {
         }
     },
     created() {
-        this.workoutStore = useWorkoutStore();
-        this.appStore = useAppStore();
         this.workoutStore.fill();
     },
     mounted() {
@@ -315,7 +317,7 @@ export default {
     },
     computed: {
         activeWorkout() {
-            return this.workoutStore?.getActiveWorkouts()?.[0] || null;
+            return this.workoutStore.getActiveWorkouts()?.[0] || null;
         },
         activeExerciseDone() {
             if (!this.activeWorkout) return 0;
@@ -342,7 +344,7 @@ export default {
         },
         suggestedWorkout() {
             const activeId = this.activeWorkout?.id;
-            return this.workoutStore?.workouts?.find(w => w.id !== activeId) || null;
+            return this.workoutStore.workouts?.find(w => w.id !== activeId) || null;
         },
         suggestedExerciseCount() {
             if (!this.suggestedWorkout) return 0;
@@ -363,10 +365,10 @@ export default {
             return result;
         },
         displayExercises() {
-            return this.workoutStore?.exercises?.slice(0, 3) || [];
+            return this.workoutStore.exercises?.slice(0, 3) || [];
         },
         displayMuscles() {
-            return this.workoutStore?.muscles?.slice(0, 6) || [];
+            return this.workoutStore.muscles?.slice(0, 6) || [];
         }
     },
     methods: {

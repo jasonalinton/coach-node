@@ -138,10 +138,14 @@ export default {
     props: {
         
     },
+    setup() {
+        return {
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
+        };
+    },
     data: function () {
         return {
-            appStore: null,
-            workoutStore: null,
             workoutTypes: workoutTypes,
             now: Date.now(),
             settings: {
@@ -164,8 +168,6 @@ export default {
         }
     },
     created: function() {
-        this.appStore = useAppStore();
-        this.workoutStore = useWorkoutStore();
         var _this = this
         setInterval(function () {
             _this.now = Date.now()
@@ -180,10 +182,10 @@ export default {
     },
     computed: {
         id() {
-            return (this.appStore) ? this.appStore.itemPanel.workout.selectedWorkoutID : undefined;
+            return this.appStore.itemPanel.workout.selectedWorkoutID;
         },
         workout() {
-            if (this.workoutStore && this.id) {
+            if (this.id) {
                 let workout = this.workoutStore.getWorkout(this.id);
                 return workout;
             }
