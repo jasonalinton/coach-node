@@ -463,6 +463,11 @@ export const useWorkoutStore = defineStore('workout', {
             return postEndpoint("Physical", "RepositionExercise", data)
                 .then(this.onResponse);
         },
+        /* Saves a section's whole order; the API renumbers circuits and positions in the order given */
+        async saveSectionOrder(idWorkoutSection, exercises, removedIDs) {
+            return postEndpoint("Physical", "SaveSectionOrder", { idWorkoutSection, exercises, removedIDs })
+                .then(this.onResponse);
+        },
         async removeExerciseFromWorkout(idWorkoutExercise) {
             return postEndpoint("Physical", "RemoveExerciseFromWorkout", { idWorkoutSectionExercise: idWorkoutExercise })
                 .then(this.onResponse);

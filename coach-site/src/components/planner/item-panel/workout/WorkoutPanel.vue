@@ -20,6 +20,7 @@
             <ExerciseList v-if="selectedView == 'exerciseList'" />
             <ExerciseForm v-if="selectedView == 'exerciseForm'" :id="appStore.itemPanel.workout.exerciseFormID" @back="back" />
             <ExerciseHistory v-if="selectedView == 'exerciseHistory'" />
+            <WorkoutSectionForm v-if="selectedView == 'workoutSectionForm'" />
             <FitnessGoals v-if="selectedView == 'fitnessGoals'" />
         </div>
     </div>
@@ -43,6 +44,7 @@ import WorkoutExercise2 from './WorkoutExercise2.vue';
 import WorkoutExercise3 from './WorkoutExercise3.vue';
 import ExerciseHistory from './ExerciseHistory.vue';
 import FitnessGoals from './FitnessGoals.vue';
+import WorkoutSectionForm from './WorkoutSectionForm.vue';
 
 
 var sortItems = [
@@ -52,7 +54,7 @@ var sortItems = [
 export default {
     name: 'WorkoutPanel',
     components: { ItemPanelHeader, WorkoutList, WorkoutForm, WorkoutActive, ActiveWorkout,
-        WorkoutDashboard, WorkoutPanelDashboard, WorkoutDashboardLite, ExerciseList, ExerciseForm, WorkoutExercise, WorkoutExercise2, WorkoutExercise3, ExerciseHistory, FitnessGoals },
+        WorkoutDashboard, WorkoutPanelDashboard, WorkoutDashboardLite, ExerciseList, ExerciseForm, WorkoutExercise, WorkoutExercise2, WorkoutExercise3, ExerciseHistory, FitnessGoals, WorkoutSectionForm },
     props: {
         selectedDate: Date,
         showHead: {

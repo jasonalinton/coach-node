@@ -3,6 +3,8 @@
         <div class="header d-flex flex-row"
              @click="clickSection">
             <span class="name">{{ sectionName }}</span>
+            <img class="icon-button" src="/icon/reverse.png" :width="18" :height="18" title="Reorder"
+                @click.stop="appStore.selectWorkoutSectionForm(section.id)" />
             <img class="icon-button" src="/icon/add-button.png" :width="20" :height="20" 
                 @click="addExercise" />
             <img v-if="!settings.isOpen" class="caret mt-auto mb-auto me-2" 

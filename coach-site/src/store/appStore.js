@@ -111,6 +111,7 @@ export const useAppStore = defineStore('app', {
                 selectedExerciseID: undefined,
                 activeExerciseID: undefined,
                 exerciseFormID: undefined,
+                sectionFormID: undefined,
                 exerciseList: {
                     selectedSectionID: undefined,
                     nextExerciseCircuit: undefined,
@@ -354,6 +355,10 @@ export const useAppStore = defineStore('app', {
         selectExerciseForm(idExercise) {
             this.itemPanel.workout.exerciseFormID = idExercise;
             this.selectWorkoutView("exerciseForm");
+        },
+        selectWorkoutSectionForm(idSection) {
+            this.itemPanel.workout.sectionFormID = idSection;
+            this.selectWorkoutView("workoutSectionForm");
         },
         selectExerciseHistory(idExercise, variationIDs) {
             this.itemPanel.workout.exerciseHistory.idExercise = idExercise;
