@@ -335,6 +335,34 @@ export const useWorkoutStore = defineStore('workout', {
 
             return (history) ? history.history : [];
         },
+        findExerciseHistory(idExercise, variationIDs) {
+            let variationIDString = sortNumAsc([...(variationIDs || [])]).toString();
+            let history = this.exerciseHistory.find(x => {
+                let xVariationString = sortNumAsc([...x.variationIDs]).toString();
+                return (x.idExercise == idExercise) && variationIDString == xVariationString;
+            });
+            return (history) ? history.history : undefined;
+        },
+        /* Always refetches and replaces the cached entry; getExerciseHistory only fills it once */
+        async loadExerciseHistory(idExercise, variationIDs) {
+            variationIDs = variationIDs || [];
+            let variationIDString = sortNumAsc([...variationIDs]).toString();
+
+            let result = await getExerciseHistory(idExercise, variationIDs);
+            if (!result) return undefined;
+
+            let history = { idExercise, variationIDs, history: result };
+            let index = this.exerciseHistory.findIndex(x => {
+                let xVariationString = sortNumAsc([...x.variationIDs]).toString();
+                return (x.idExercise == idExercise) && variationIDString == xVariationString;
+            });
+            if (index == -1) {
+                this.exerciseHistory.push(history);
+            } else {
+                this.exerciseHistory.splice(index, 1, history);
+            }
+            return result;
+        },
         getSetsForIterations(iterationIDs) {
             let sets = this.sets.filter(set => {
                 return set.idIteration && iterationIDs.includes(set.id);
@@ -466,6 +494,11 @@ export const useWorkoutStore = defineStore('workout', {
         /* Saves a section's whole order; the API renumbers circuits and positions in the order given */
         async saveSectionOrder(idWorkoutSection, exercises, removedIDs) {
             return postEndpoint("Physical", "SaveSectionOrder", { idWorkoutSection, exercises, removedIDs })
+                .then(this.onResponse);
+        },
+        /* Resolves to the section's ID. An empty section isn't sent to the client, so add exercises to it next */
+        async addWorkoutSection(idWorkout, idSectionType) {
+            return postEndpoint("Physical", "AddWorkoutSection", { idWorkout, idSectionType })
                 .then(this.onResponse);
         },
         async removeExerciseFromWorkout(idWorkoutExercise) {

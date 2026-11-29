@@ -1,26 +1,28 @@
 <template>
-    <div class="quick-log-exercise ps-1 pt-1">
-        <div class="d-flex flex-row justify-content-between">
-            <!-- Buttons -->
-            <div class="d-flex flex-row justify-content-between">
-                <div class="d-flex flex-row">
-                    <img :class="{ 'is-logged': isLogged }" src="/icon/check-double.png" width="48" height="48"
-                            @click="logAllSets"/>
-                    <img :class="{ 'is-logged': isLogged }" src="/icon/check.png" width="48" height="48"
-                            @click="logSet"/>
-                </div>
+    <div class="quick-log-exercise d-flex flex-column">
+        <!-- Clock -->
+        <div class="d-flex flex-row justify-content-between align-items-center">
+            <div class="clock d-flex flex-row align-items-center">
+                <img class="icon-button me-2" title="Stop workout"
+                     src='/icon/circle-stop.png' width="20" height="20"
+                     @click.prevent="$emit('stop')"/>
+                <span>{{ elapsed }}</span>
             </div>
-            <!-- Text -->
-            <div v-if="activeSet" class="d-flex flex-column me-3">
-                <span class="exercise-name">{{ `${activeExercise.exercise.name}` }}</span>
-                <span class="variation-text" v-if="variationString">{{ variationString }}</span>
-                <div class="values d-flex flex-row">
-                    <span v-if="reps">{{ `${reps} REPS` }}</span>
-                    <span v-if="time">{{ `${time} SECS` }}</span>
-                    <span v-if="hold">{{ `${hold} SECS` }}</span>
-                    <span v-if="weight">{{ `${weight} SECS` }}</span>
-                </div>
-            </div>
+            <span v-if="activeSet" class="set-index">{{ `Set ${setNumber} of ${sets.length}` }}</span>
+        </div>
+        <!-- Text -->
+        <div v-if="activeSet" class="d-flex flex-column">
+            <span class="exercise-name">{{ `${activeExercise.exercise.name}` }}</span>
+            <span class="detail-text" v-if="detailString">{{ detailString }}</span>
+        </div>
+        <!-- Buttons -->
+        <div class="buttons d-flex flex-row" :class="{ 'is-logged': isLogged }">
+            <button class="log-all" type="button" @click="logAllSets">
+                <img src="/icon/check-double.png" width="20" height="20"/>Log All
+            </button>
+            <button class="log-set" type="button" @click="logSet">
+                <img src="/icon/check.png" width="20" height="20"/>Log Set
+            </button>
         </div>
     </div>
 </template>
@@ -34,8 +36,9 @@ export default {
     name: 'QuickLogExercise',
     components: {  },
     props: {
-
+        elapsed: String
     },
+    emits: ['stop'],
     data: function () {
         return {
             appStore: undefined,
@@ -75,6 +78,17 @@ export default {
                 return set;
             }
             return undefined;
+        },
+        setNumber() {
+            return this.sets.indexOf(this.activeSet) + 1;
+        },
+        detailString() {
+            let values = [];
+            if (this.reps) values.push(`${this.reps} REPS`);
+            if (this.time) values.push(`${this.time} SECS`);
+            if (this.hold) values.push(`${this.hold} SECS`);
+            if (this.weight) values.push(`${this.weight} LBS`);
+            return [this.variationString, values.join(' ')].filter(x => x).join(' · ');
         },
         variationString() {
             if (this.activeSet.variations.length > 0) {
@@ -155,34 +169,82 @@ export default {
 
 <style scoped>
 .quick-log-exercise {
-    background-color: #292929; 
-    border-top-left-radius: 5px;
-    border-top-right-radius: 5px;
+    gap: 10px;
+    padding: 12px 16px;
+    background-color: #292929;
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
 }
 
 span {
     text-align: start;
 }
-/* /*  */
+
+.clock {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    color: rgba(255, 255, 255, 0.87);
+}
+
+.set-index {
+    font-size: 12px;
+    line-height: 16px;
+    color: rgba(255, 255, 255, 0.60);
+}
+
 .exercise-name {
     font-size: 20px;
     line-height: 24px;
     color: rgba(255, 255, 255, 0.87);
-} 
-
-.variation-text {
-    font-size: 14px;
-    line-height: 16px;
-    color: rgba(255, 255, 255, 0.60);
-} 
-
-.values {
-    font-size: 14px;
-    line-height: 16px;
-    color: rgba(255, 255, 255, 0.87);
 }
 
-img.is-logged {
+.detail-text {
+    font-size: 14px;
+    line-height: 18px;
+    color: rgba(255, 255, 255, 0.60);
+}
+
+.buttons {
+    gap: 8px;
+}
+
+.buttons button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.log-all {
+    flex: 1;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background-color: transparent;
+    color: rgba(255, 255, 255, 0.87);
+    font-weight: 500;
+}
+
+.log-all img {
+    filter: brightness(0) invert(1);
+}
+
+.log-set {
+    flex: 2;
+    border: none;
     background-color: white;
+    color: #292929;
+    font-weight: 600;
+}
+
+.log-set img {
+    filter: brightness(0) saturate(0) opacity(0.85);
+}
+
+.buttons.is-logged button {
+    opacity: 0.6;
 }
 </style>

@@ -1,12 +1,12 @@
 <template>
     <div class="exercise-card"
-         :class="[{ 'complete': isExerciseComplete }, dragPosition]"
+         :class="[{ 'complete': isExerciseComplete, 'current': isCurrent }, dragPosition]"
          ref="item"
          draggable="true" @dragenter.prevent
          @dragstart="onDragStart($event)" @dragend="onDragEnd($event)"
          @drop="onDrop($event)" @dragover="onDragOver($event)" @dragleave="onDragLeave($event)"
          @click="$emit('selectExercise', exercise.idWorkoutExercise)">
-        <div class="d-flex flex-row flex-grow-1 justify-content-between position-relative">
+        <div class="d-flex flex-row flex-grow-1 justify-content-between align-items-center position-relative">
             <div class="d-flex flex-row overflow-hidden">
                 <span class="image flex-shrink-0"></span>
                 <div class="label d-flex flex-column">
@@ -18,12 +18,17 @@
                     </div>
                 </div>
             </div>
-            <button class="set-active btn btn-sm me-4" type="button"
-                    @click.prevent.stop="setActive">Set</button>
-            <div class="button-group d-flex flex-column">
-                <img class="icon-button" 
-                     src='/icon/delete-button.png' width="16" height="16"
-                        @click.stop="removeExercise"/>
+            <div class="controls d-flex flex-row align-items-center flex-shrink-0">
+                <span v-if="isCurrent" class="current-badge">Current</span>
+                <button v-else class="set-active" type="button"
+                        @click.prevent.stop="setActive">
+                    <svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="7" cy="7" r="2.2" fill="currentColor"/></svg>
+                    Set active
+                </button>
+                <button class="delete" type="button" title="Remove"
+                        @click.stop="removeExercise">
+                    <img src='/icon/delete-button.png' width="16" height="16"/>
+                </button>
             </div>
         </div>
     </div>
@@ -65,6 +70,10 @@ export default {
             } else {
                 return false;
             }
+        },
+        /* The exercise the quick log is on; only marked while the workout is active */
+        isCurrent() {
+            return this.isActive && this.appStore?.itemPanel.workout.activeExerciseID == this.exercise.idWorkoutExercise;
         }
     },
     methods: {
@@ -148,12 +157,66 @@ function onDragEnd(ev) {
     background-color: #F5F5F5;
 }
 
-.exercise-card:not(:hover) .set-active {
+.exercise-card.complete {
+    opacity: .6;
+}
+
+.exercise-card.current {
+    background-color: var(--pill-default);
+    box-shadow: inset 3px 0 0 var(--pill-border-hover);
+}
+
+.controls {
+    gap: 4px;
+}
+
+.exercise-card:not(:hover) .set-active,
+.exercise-card:not(:hover) .delete {
     visibility: hidden;
 }
 
-.exercise-card.complete {
-    opacity: .6;
+.set-active {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--pill-border-hover);
+    border-radius: 14px;
+    background-color: var(--pill-default);
+    color: #1C6FD1;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.set-active:hover {
+    background-color: var(--pill-background-selected);
+}
+
+.current-badge {
+    padding: 2px 8px;
+    border-radius: 10px;
+    background-color: var(--pill-border-hover);
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+}
+
+.delete {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 6px;
+    background-color: transparent;
+}
+
+.delete:hover {
+    background-color: #E9ECEF;
 }
 
 .image {
@@ -180,20 +243,6 @@ function onDragEnd(ev) {
 .set-count {
     font-size: 12px;
     line-height: 14px;
-}
-
-.button-group {
-    width: 16px;
-    z-index: 5;
-    position: absolute;
-    right: 0px;
-    background-color: #D8D8D8;
-    margin-top: 4px;
-    visibility: hidden;
-}
-
-.exercise-card:hover .button-group {
-    visibility: visible;
 }
 
 .before {

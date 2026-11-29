@@ -1,15 +1,39 @@
 <template>
     <div class="workout-active d-flex flex-column overflow-scroll"
          :class="{ 'is-active': isActive }">
-         <div class="label d-flex flex-row justify-content-between">
-             <div class="d-flex flex-row">
-                 <img class="icon-button mb-2"
-                      src='/icon/previous.png' width="20" height="20"
-                      @click.prevent="back"/>
-                 <span>{{ workout.name }}</span>
+        <div class="label d-flex flex-row justify-content-between align-items-center">
+            <div class="d-flex flex-row align-items-center overflow-hidden">
+                <img class="icon-button me-1"
+                     src='/icon/previous.png' width="24" height="24"
+                     @click.prevent="back"/>
+                <span class="workout-name">{{ name }}</span>
+            </div>
+            <div class="d-flex flex-row align-items-center position-relative flex-shrink-0">
+                <span class="points me-2">{{ points }}</span>
+                <button class="menu-button" :class="{ 'open': menu.isShown }" type="button" title="Workout menu"
+                        @click.stop="toggleMenu">
+                    <svg width="20" height="20" viewBox="0 0 20 20"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg>
+                </button>
+                <!-- Workout Menu -->
+                <div v-if="menu.isShown" class="context-menu d-flex flex-column" @click.stop>
+                    <template v-if="!startAt">
+                        <button class="context-item start" type="button" @click="startWorkout">
+                            <svg width="16" height="16" viewBox="0 0 16 16"><path d="M5 3.5l7.5 4.5L5 12.5z"/></svg>Start workout
+                        </button>
+                        <div v-if="newSectionTypes.length" class="divider"></div>
+                    </template>
+                    <template v-if="newSectionTypes.length">
+                        <button class="context-item" type="button" @click="menu.showSectionTypes = !menu.showSectionTypes">
+                            <img src="/icon/add-button.png" width="16" height="16"/>Add section
+                        </button>
+                        <button v-for="sectionType in (menu.showSectionTypes ? newSectionTypes : [])" :key="sectionType.id"
+                                class="context-item section-type" type="button" @click="addSection(sectionType.id)">
+                            {{ sectionType.text }}
+                        </button>
+                    </template>
                 </div>
-                <span class="fload-end me-2">{{ points }}</span>
-         </div>
+            </div>
+        </div>
         <div class="d-flex flex-column">
             <WorkoutSection v-for="section in sections" :key="section.id" 
                             :section="section" :isActive="isActive" :settings="sectionSettings.find(x => x.id == section.id)"
@@ -54,32 +78,31 @@
         </div>
         <!-- Completion Controls -->
         <div v-if="isActive" class="completion d-flex flex-column justify-content-center position-sticky bottom-0">
-            <QuickLogExercise  v-if="!completion.isActive" />
-            <div v-if="!completion.isActive" class="clock d-flex flex-row justify-content-center align-items-center">
-                <img class="icon-button me-2"
-                        src='/icon/circle-stop.png' width="24" height="24"
-                        @click.prevent="stopWorkout"/>
-                <div>{{ timeSinceStart }}</div>
-            </div>
-            <div v-if="completion.isActive" class="form-group pt-2">
+            <QuickLogExercise v-if="!completion.isActive" :elapsed="timeSinceStart" @stop="stopWorkout" />
+            <div v-if="completion.isActive" class="form-group d-flex flex-column">
+                    <span class="finish-title">{{ duration ? `Finish workout · ${duration}` : 'Finish workout' }}</span>
                     <!-- Time -->
-                    <DateTimeSelector class="date-selector" :class="{ 'invalid': !completion.isValid }"
-                                        :dateTime="startAt" @onChange="setIterationTime($event, 'start')"/>
-                    <DateTimeSelector class="date-selector mt-2" :class="{ 'invalid': !completion.isValid }"
-                                        :dateTime="endAt" @onChange="setIterationTime($event, 'end')"/>
+                    <div class="time-row d-flex flex-row align-items-center mt-2">
+                        <label>Start</label>
+                        <DateTimeSelector class="date-selector flex-grow-1" :class="{ 'invalid': !completion.isValid }"
+                                            :dateTime="startAt" @onChange="setIterationTime($event, 'start')"/>
+                    </div>
+                    <div class="time-row d-flex flex-row align-items-center mt-2">
+                        <label>End</label>
+                        <DateTimeSelector class="date-selector flex-grow-1" :class="{ 'invalid': !completion.isValid }"
+                                            :dateTime="endAt" @onChange="setIterationTime($event, 'end')"/>
+                    </div>
                     <!-- Create Event -->
                     <div class="d-flex flex-row justify-items-start mt-2">
                         <span class="create-event" :class="{ 'selected': completion.createEvent }"
                               @click="completion.createEvent = !completion.createEvent">
                             Create Event
                         </span>
-                        <!-- <input type="checkbox" id="create-event" v-model="completion.createEvent" />
-                        <label class="ms-1" for="create-event">Create Event</label> -->
                     </div>
                     <!-- Log Buttom -->
                     <div class="d-flex flex-row mt-2">
-                        <button type="button" class="btn btn-primary mb-2" @click="completeWorkout">Log</button>
-                        <button type="button" class="btn btn-warning mb-2 ms-2" @click="cancelCompletion">Cancel</button>
+                        <button type="button" class="btn btn-primary flex-grow-1" @click="completeWorkout">Log</button>
+                        <button type="button" class="btn btn-outline-secondary ms-2" @click="cancelCompletion">Cancel</button>
                     </div>
             </div>
         </div>
@@ -93,7 +116,7 @@ import WorkoutSection from './WorkoutSection.vue';
 import DateTimeSelector from '../../../controls/select/DateTimeSelector.vue';
 import { timeSince } from '../../../../../utility/timeUtility';
 import QuickLogExercise from './QuickLogExercise.vue';
-import { workoutTypes } from '../../../../model/types.js';
+import { workoutTypes, workoutSectionTypes } from '../../../../model/types.js';
 
 export default {
     name: 'WorkoutActive',
@@ -111,6 +134,10 @@ export default {
                 isShown: false,
                 confimDelete: false
             },
+            menu: {
+                isShown: false,
+                showSectionTypes: false
+            },
             completion: {
                 isActive: false,
                 isValid: true,
@@ -127,6 +154,12 @@ export default {
         setInterval(function () {
             _this.now = Date.now()
         }, 1000);
+    },
+    mounted: function() {
+        document.addEventListener('click', this.closeMenu);
+    },
+    unmounted: function() {
+        document.removeEventListener('click', this.closeMenu);
     },
     computed: {
         id() {
@@ -170,6 +203,16 @@ export default {
                 return undefined;
             }
         },
+        duration() {
+            if (this.startAt && this.endAt && this.completion.isValid) {
+                return timeSince(new Date(this.startAt), +new Date(this.endAt));
+            }
+            return undefined;
+        },
+        /* Section types the workout doesn't have yet */
+        newSectionTypes() {
+            return workoutSectionTypes.filter(type => !this.sections.some(section => section.idSectionType == type.id));
+        },
         points() {
             return (this.workout) ? this.workout.points : 0;
         },
@@ -189,6 +232,15 @@ export default {
         validateTimes,
         deleteWorkout,
         saveSettings,
+        startWorkout,
+        addSection,
+        toggleMenu() {
+            this.menu.isShown = !this.menu.isShown;
+            this.menu.showSectionTypes = false;
+        },
+        closeMenu() {
+            this.menu.isShown = false;
+        },
         back() {
             this.appStore.onBackWorkoutPanel();
         }
@@ -210,6 +262,24 @@ export default {
 
         }
     }
+}
+
+/* Same as starting from the workout list: starts a copy, which replaces this workout in the panel */
+function startWorkout() {
+    this.closeMenu();
+    this.workoutStore.copyAndStartWorkout(this.workout.id, new Date())
+        .then((workout) => {
+            if (workout) this.appStore.itemPanel.workout.selectedWorkoutID = workout.id;
+        });
+}
+
+/* A new section isn't shown until it has exercises, so go straight to picking them */
+function addSection(idSectionType) {
+    this.closeMenu();
+    this.workoutStore.addWorkoutSection(this.workout.id, idSectionType)
+        .then((idWorkoutSection) => {
+            if (idWorkoutSection) this.appStore.onAddExerciseToSection(idWorkoutSection);
+        });
 }
 
 function stopWorkout() {
@@ -326,22 +396,102 @@ function saveSettings() {
 }
 
 .label {
+    padding: 0 8px 4px 8px;
+}
+
+.workout-name {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.points {
+    font-size: 16px;
+    line-height: 24px;
+}
+
+.menu-button {
+    display: flex;
+    padding: 2px;
+    border: none;
+    border-radius: 4px;
+    background-color: transparent;
+    fill: #555555;
+}
+
+.menu-button:hover,
+.menu-button.open {
+    background-color: #E9ECEF;
+}
+
+.context-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 10;
+    padding: 4px 0;
+    background-color: white;
+    border: 1px solid #DEE2E6;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.context-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px 6px 12px;
+    border: none;
+    background-color: transparent;
     font-size: 14px;
     line-height: 20px;
+    text-align: start;
+    white-space: nowrap;
+}
+
+.context-item:hover {
+    background-color: #F5F5F5;
+}
+
+.context-item.start {
+    color: #0D6EFD;
+    fill: #0D6EFD;
+}
+
+.context-item.section-type {
+    padding-left: 36px;
+}
+
+.context-menu .divider {
+    height: 1px;
+    margin: 4px 0;
+    background-color: #DEE2E6;
 }
 
 .completion {
     background-color: white;
 }
 
-.clock {
-    min-height: 32px;
-    background-color: #292929;
-    color: rgba(255, 255, 255, 0.87);
+.completion .form-group {
+    padding: 12px;
+    border-top: 1px solid #E0E0E0;
 }
 
-.completion .form-group {
-    padding: 0 12px;
+.finish-title {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    text-align: start;
+}
+
+.time-row label {
+    width: 44px;
+    font-size: 14px;
+    color: #6C757D;
+    text-align: start;
 }
 
 .date-selector.invalid {
