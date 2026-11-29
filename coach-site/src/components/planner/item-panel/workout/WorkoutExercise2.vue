@@ -789,6 +789,12 @@ export default {
     border: 0;
 }
 
+/* Whole thumbnail (and the video's poster/frames), longest side at 100% */
+img.media-content,
+video.media-content {
+    object-fit: contain;
+}
+
 .chart-icon {
     opacity: 0.75;
     cursor: pointer;

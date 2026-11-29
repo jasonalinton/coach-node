@@ -1,5 +1,5 @@
 <template>
-    <div class="workout-active d-flex flex-column overflow-scroll"
+    <div class="workout-active d-flex flex-column flex-grow-1 overflow-scroll"
          :class="{ 'is-active': isActive }">
         <div class="label d-flex flex-row justify-content-between align-items-center">
             <div class="d-flex flex-row align-items-center overflow-hidden">
@@ -31,19 +31,22 @@
                             {{ sectionType.text }}
                         </button>
                     </template>
+                    <template v-if="!completion.isActive">
+                        <div v-if="!startAt || newSectionTypes.length" class="divider"></div>
+                        <button class="context-item" type="button" @click="toggleSettings">
+                            <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6.9 1.5h2.2l.3 1.7 1.2.7 1.6-.6 1.1 1.9-1.3 1.1v1.4l1.3 1.1-1.1 1.9-1.6-.6-1.2.7-.3 1.7H6.9l-.3-1.7-1.2-.7-1.6.6-1.1-1.9 1.3-1.1V6.3L2.7 5.2l1.1-1.9 1.6.6 1.2-.7z" fill="none" stroke="#555" stroke-width="1.1" stroke-linejoin="round"/><circle cx="8" cy="7.7" r="1.8" fill="none" stroke="#555" stroke-width="1.1"/></svg>{{ settings.isShown ? 'Hide settings' : 'Settings' }}
+                        </button>
+                    </template>
                 </div>
             </div>
         </div>
-        <div class="d-flex flex-column">
-            <WorkoutSection v-for="section in sections" :key="section.id" 
-                            :section="section" :isActive="isActive" :settings="sectionSettings.find(x => x.id == section.id)"
-                            class="mt-2"/>
-        </div>
-        <!-- Settings -->
-        <div v-if="!completion.isActive" class="settings">
-            <span class="text-start cursor-default"
-                @click="settings.isShown = !settings.isShown">Settings</span>
-            <div v-if="settings.isShown" class="d-flex flex-column mt-2">
+        <!-- Settings (opened from the workout menu) -->
+        <div v-if="settings.isShown && !completion.isActive" class="settings">
+            <div class="d-flex flex-row justify-content-between align-items-center mt-2">
+                <span class="settings-title">Settings</span>
+                <button type="button" class="btn btn-link btn-sm p-0" @click="toggleSettings">Close</button>
+            </div>
+            <div class="d-flex flex-column mt-2">
                 <!-- Type -->
                 <div class="input-wrapper d-flex flex-row mb-2">
                     <label class="me-1" :for="`workout-type`">Type</label>
@@ -75,6 +78,11 @@
                     <button type="button" class="btn btn-danger ms-2" @click="deleteWorkout">Delete</button>
                 </div>
             </div>
+        </div>
+        <div class="d-flex flex-column">
+            <WorkoutSection v-for="section in sections" :key="section.id"
+                            :section="section" :isActive="isActive" :settings="sectionSettings.find(x => x.id == section.id)"
+                            class="mt-2"/>
         </div>
         <!-- Completion Controls -->
         <div v-if="isActive" class="completion d-flex flex-column justify-content-center position-sticky bottom-0">
@@ -241,6 +249,11 @@ export default {
         closeMenu() {
             this.menu.isShown = false;
         },
+        toggleSettings() {
+            this.closeMenu();
+            this.settings.isShown = !this.settings.isShown;
+            this.settings.confimDelete = false;
+        },
         back() {
             this.appStore.onBackWorkoutPanel();
         }
@@ -395,6 +408,15 @@ function saveSettings() {
     padding-bottom: 0px;
 }
 
+/* Fill the panel so the quick log sits at the bottom even when the workout is short */
+.workout-active {
+    min-height: 0;
+}
+
+.completion {
+    margin-top: auto;
+}
+
 .label {
     padding: 0 8px 4px 8px;
 }
@@ -503,7 +525,12 @@ function saveSettings() {
 }
 
 .settings {
-    padding: 0 12px;
+    padding: 0 12px 8px 12px;
+    border-bottom: 1px solid #E0E0E0;
+}
+
+.settings-title {
+    font-weight: 600;
 }
 
 .create-event {

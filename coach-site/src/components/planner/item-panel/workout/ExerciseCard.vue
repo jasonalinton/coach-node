@@ -8,7 +8,8 @@
          @click="$emit('selectExercise', exercise.idWorkoutExercise)">
         <div class="d-flex flex-row flex-grow-1 justify-content-between align-items-center position-relative">
             <div class="d-flex flex-row overflow-hidden">
-                <span class="image flex-shrink-0"></span>
+                <img v-if="thumbnailUrl" class="image flex-shrink-0" :src="thumbnailUrl" :alt="exercise.name" />
+                <span v-else class="image flex-shrink-0"></span>
                 <div class="label d-flex flex-column">
                     <span class="name">{{ exercise.name }}</span>
                     <div class="d-flex flex-row">
@@ -37,6 +38,7 @@
 <script>
 import { useAppStore } from '@/store/appStore';
 import { useWorkoutStore } from '@/store/workoutStore';
+import { useMediaStore } from '@/store/mediaStore';
 
 export default {
     name: '',
@@ -49,12 +51,14 @@ export default {
         return {
             appStore: undefined,
             workoutStore: null,
+            mediaStore: undefined,
             dragPosition: ""
         }
     },
     created: function() {
         this.appStore = useAppStore();
         this.workoutStore = useWorkoutStore();
+        this.mediaStore = useMediaStore();
     },
     computed: {
         setCount() {
@@ -74,7 +78,23 @@ export default {
         /* The exercise the quick log is on; only marked while the workout is active */
         isCurrent() {
             return this.isActive && this.appStore?.itemPanel.workout.activeExerciseID == this.exercise.idWorkoutExercise;
+        },
+        /* Same fallback as WorkoutExercise2: the thumbnail, else the demo's poster frame */
+        thumbnailUrl() {
+            const thumbnail = this.mediaStore?.getMedia(this.exercise.idThumbnailMediaAsset);
+            const demo = this.mediaStore?.getMedia(this.exercise.idDemoMediaAsset);
+            return thumbnail?.posterUrl || thumbnail?.url || demo?.posterUrl || undefined;
         }
+    },
+    watch: {
+        'exercise.idThumbnailMediaAsset': {
+            handler(id) { this.mediaStore?.ensure(id); },
+            immediate: true,
+        },
+        'exercise.idDemoMediaAsset': {
+            handler(id) { this.mediaStore?.ensure(id); },
+            immediate: true,
+        },
     },
     methods: {
         setActive() {
@@ -224,6 +244,12 @@ function onDragEnd(ev) {
     height: 40px;
     background-color: #E25555;
     border-radius: 4px;
+}
+
+/* Whole image, longest side at 100%; the leftover space is neutral rather than red */
+img.image {
+    object-fit: contain;
+    background-color: #F1F3F5;
 }
 
 .label {
