@@ -1,17 +1,20 @@
 <template>
      <div class="d-flex flex-column flex-grow-1 overflow-scroll">
          <div class="exercise-list d-flex flex-column" :class="{ hide: selectedExerciseID}">
-             <div class="label d-flex flex-row flex-grow-1 mb-2">
-                 <img class="icon-button"
-                     src='/icon/previous.png' width="20" height="20"
-                     @click.prevent="back"/>
-                 <span>Create Exercise</span>
-                 <img class="icon-button" src="/icon/add-button.png" :width="20" :height="20" @click="createExercise" />
+             <!-- Stays at the top of the scrolling panel -->
+             <div class="list-header d-flex flex-column">
+                 <div class="label d-flex flex-row flex-grow-1 mb-2">
+                     <img class="icon-button"
+                         src='/icon/previous.png' width="20" height="20"
+                         @click.prevent="back"/>
+                     <span>Create Exercise</span>
+                     <img class="icon-button" src="/icon/add-button.png" :width="20" :height="20" @click="createExercise" />
+                 </div>
+                 <input id="title" class="textbox mb-2" type="text" ref="text"  placeholder="Search"
+                        v-model.trim="searchTerm" 
+                        spellcheck="true"/>
+                 <button type="button" class="btn btn-primary mb-2" @click="done()">Done</button>
              </div>
-             <input id="title" class="textbox mb-2" type="text" ref="text"  placeholder="Search"
-                    v-model.trim="searchTerm" 
-                    spellcheck="true"/>
-             <button type="button" class="btn btn-primary mb-2" @click="done()">Done</button>
              <div class="d-flex flex-column">
                  <div v-for="(list, index) in exerciseList" :key="index">
                      <div class="letter text-start">{{ list.letter }}</div>
@@ -109,7 +112,7 @@ function setExerciseList() {
         if (this.exercises.length > 0) {
             let exercises = sortAlphaAsc(this.exercises, "name");
             if (this.searchTerm && this.searchTerm != "") {
-                let _searchTerm = this.searchTerm;
+                let _searchTerm = this.searchTerm.toLowerCase();
                 exercises = exercises.filter(x => x.name.toLowerCase().includes(_searchTerm))
             }
             let letter = exercises[0].name.charAt(0).toLowerCase();
@@ -169,7 +172,15 @@ function back() {
 
 <style scoped>
 .exercise-list {
-    padding: 8px;
+    padding: 0 8px 8px;
+}
+
+.list-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 8px;
+    background-color: #FFFFFF;
 }
 
 .hide {

@@ -6,6 +6,20 @@ import { postEndpoint } from '../api/api';
 
 let initialized = false;
 
+/* Resolves with check()'s first truthy result, or undefined after the timeout */
+function waitFor(check, timeout = 10000, interval = 100) {
+    return new Promise(resolve => {
+        const startedAt = Date.now();
+        const tick = () => {
+            const result = check();
+            if (result) resolve(result);
+            else if (Date.now() - startedAt > timeout) resolve(undefined);
+            else setTimeout(tick, interval);
+        };
+        tick();
+    });
+}
+
 export const useWorkoutStore = defineStore('workout', {
     state: () => ({
         workouts: [],
@@ -399,6 +413,50 @@ export const useWorkoutStore = defineStore('workout', {
             return postEndpoint("Physical", "AddExercisesToWorkout", data)
                 .then(this.onResponse);
 
+        },
+        /* items: [{ idExercise, sets: [{ reps, weight, holdSeconds, timeSeconds }], supersetWithNext }]
+         * Adds the exercises like addExercisesToSection, a superset sharing one circuit, then saves each one's sets.
+         * AddExercisesToWorkout only returns true, so the sets wait for the new workout exercises to arrive as updates */
+        async addExercisesToSectionWithSets(idWorkout, idWorkoutSection, items, circuit, position) {
+            const sectionExercises = () => this.workouts.find(w => w.id == idWorkout)
+                ?.sections.find(s => s.id == idWorkoutSection)?.exercises ?? [];
+            const existingIDs = sectionExercises().map(x => x.idWorkoutExercise);
+
+            let groups = [];
+            items.forEach((item, index) => {
+                if (index > 0 && items[index - 1].supersetWithNext) groups.at(-1).push(item);
+                else groups.push([item]);
+            });
+
+            if (position != undefined || groups.length == items.length) {
+                await this.addExercisesToSection(idWorkout, idWorkoutSection, items.map(x => x.idExercise), circuit, position);
+            } else {
+                /* One new circuit per group, in order, starting where a lone add would */
+                let next = circuit ?? Math.max(0, ...sectionExercises().map(x => x.circuit ?? 0)) + 1;
+                for (const group of groups) {
+                    await this.addExercisesToSection(idWorkout, idWorkoutSection, [group[0].idExercise], next);
+                    if (group.length > 1) {
+                        await this.addExercisesToSection(idWorkout, idWorkoutSection, group.slice(1).map(x => x.idExercise), next, 2);
+                    }
+                    next++;
+                }
+            }
+
+            const added = await waitFor(() => {
+                const exercises = sectionExercises().filter(x => !existingIDs.includes(x.idWorkoutExercise));
+                return (exercises.length >= items.length) ? exercises : undefined;
+            });
+            if (!added) return false;
+
+            for (const item of items) {
+                const index = added.findIndex(x => x.id == item.idExercise);
+                if (index < 0) continue;
+                const [workoutExercise] = added.splice(index, 1);
+                for (let i = 0; i < item.sets.length; i++) {
+                    await this.saveSet({ id: -(i + 1), idWorkoutSectionExercise: workoutExercise.idWorkoutExercise, ...item.sets[i] });
+                }
+            }
+            return true;
         },
         getActiveExercise(idWorkout) {
             let exercise;

@@ -106,6 +106,16 @@ export const useAppStore = defineStore('app', {
                 panelQueue: []
             },
             workout: {
+                /* Shared by WorkoutPanelHeader in the panel and in the mobile navbar */
+                title: "Workout Dashboard",
+                sortBy: localStorage.getItem('workout-panel-sort-by') || 'Custom',
+                designVariants: {
+                    workoutDashboard: 'WorkoutDashboard',
+                    workoutActive: 'WorkoutActive',
+                    workoutExercise: 'WorkoutExercise2',
+                    exerciseList: 'ExerciseList2',
+                    ...JSON.parse(localStorage.getItem('workout-panel-design-variants') || '{}')
+                },
                 selectedView: "dashboard",
                 selectedWorkoutID: undefined,
                 selectedExerciseID: undefined,
@@ -385,6 +395,20 @@ export const useAppStore = defineStore('app', {
             this.itemPanel.workout.selectedWorkoutID = undefined;
             this.itemPanel.workout.selectedExerciseID = undefined;
             this.itemPanel.workout.activeExerciseID = undefined;
+        },
+        setWorkoutPanelTitle(title) {
+            this.itemPanel.workout.title = title;
+        },
+        /* A designVariants key sets that view's variant; no key sets the panel's sort */
+        setWorkoutPanelVariant(key, variant) {
+            let workoutPanel = this.itemPanel.workout;
+            if (key) {
+                workoutPanel.designVariants[key] = variant;
+                localStorage.setItem('workout-panel-design-variants', JSON.stringify(workoutPanel.designVariants));
+            } else {
+                workoutPanel.sortBy = variant;
+                localStorage.setItem('workout-panel-sort-by', variant);
+            }
         },
         onBackWorkoutPanel() {
             this.itemPanel.workout.selectedView = this.itemPanel.workout.panelQueue.pop();
