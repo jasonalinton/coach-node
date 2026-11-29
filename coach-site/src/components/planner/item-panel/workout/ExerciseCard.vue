@@ -53,14 +53,14 @@ export default {
         return {
             appStore: undefined,
             workoutStore: null,
-            mediaStore: undefined,
+            /* Created here, not in created(): the immediate media watchers run before created() */
+            mediaStore: useMediaStore(),
             dragPosition: ""
         }
     },
     created: function() {
         this.appStore = useAppStore();
         this.workoutStore = useWorkoutStore();
-        this.mediaStore = useMediaStore();
     },
     computed: {
         setCount() {
