@@ -471,7 +471,8 @@ export const useGoalStore = defineStore('goal', {
 })
 
 // Newest kanban row per item (by dateAdded), keyed by item id
-function currentKanbanRows(rows) {
+// Each item's newest kanban row, by item ID
+export function currentKanbanRows(rows) {
     let latest = {};
     (rows || []).forEach(row => {
         let existing = latest[row.idItem];

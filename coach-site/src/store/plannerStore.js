@@ -4,12 +4,22 @@ import { dateOnly } from '../../utility/timeUtility';
 import { postEndpoint } from '../api/api';
 import { REPETITION, TIMEFRAME } from '../model/constants';
 
+/* The day as "YYYY-MM-DD", the server's DateOnly format. Day plans are keyed by it */
+export function dayPlanDate(date) {
+    let day = startOfDay(date);
+    let pad = n => String(n).padStart(2, '0');
+    return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+}
+
 export const usePlannerStore = defineStore('planner', {
     state: () => ({
         currentTime: new Date(),
         selectedDate: today(new Date()),
         repeats: [],
-        timePairs: []
+        timePairs: [],
+        // Approved replans by day (dayPlanDate), from the server: { endTime, removedBlockKeys, removedTaskKeys,
+        // blockOrder, splits }, or null for a day that has none
+        dayPlans: {},
     }),
     getters: {
         activeRepeats() {
@@ -44,6 +54,22 @@ export const usePlannerStore = defineStore('planner', {
     actions: {
         initialize() {
             this.getRepeatsAndTimePairs();
+        },
+        getDayPlan(date) {
+            return this.dayPlans[dayPlanDate(date)] || undefined;
+        },
+        /* Loads the day's approved replan from the server (saved with eventStore.applyDayPlan) */
+        fetchDayPlan(date) {
+            let key = dayPlanDate(date);
+            return postEndpoint("Event", "GetDayPlan", { date: key })
+                .then(response => {
+                    if (response?.status?.success) this.dayPlans = { ...this.dayPlans, [key]: response.result || null };
+                    return response?.result;
+                });
+        },
+        // Keeps the plan the server returned after saving, so the panel shows it without refetching
+        setDayPlan(date, plan) {
+            this.dayPlans = { ...this.dayPlans, [dayPlanDate(date)]: plan };
         },
         getRepeatsAndTimePairs() {
             return postEndpoint("Planner", "GetRepeatsAndTimepairs")

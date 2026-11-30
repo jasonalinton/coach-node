@@ -40,12 +40,13 @@
         <div v-if="isEditing" class="wrapper-edit d-flex flex-row">
             <div>
                 <!-- IDs -->
-                <div v-if="updatedRepeat.parentID" class="id text-start">Parent ID: {{ updatedRepeat.parentID }}</div>
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-column gap-2">
                     <div class="id text-start">ID: {{ updatedRepeat.id }}</div>
                     <!-- Is Owner? -->
                     <div class="id text-start">{{ (updatedRepeat.isOwner) ? 'Owner' : 'Descendant' }}</div>
+                    <div class="id text-start">{{ (updatedRepeat.idRoutineRepeat) ? 'Owner' : 'Descendant' }}</div>
                 </div>
+                <div v-if="updatedRepeat.parentID" class="id text-start">Parent ID: {{ updatedRepeat.parentID }}</div>
                 <!-- Timeframe -->
                 <div class="d-flex flew-rowalign-middle mt-2">
                     <div v-for="repetition in timeframes.filter(rep => rep.isActive)" v-bind:key="repetition.id" 

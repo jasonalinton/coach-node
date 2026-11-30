@@ -97,6 +97,25 @@ export const useEventStore = defineStore('event', {
         replaceOrAddEvent(event) {
             replaceOrAddItem(event, this.events);
         },
+        /* Saves an approved replan in one request, all or nothing: event time changes ({ eventID, start, end }), new block
+         * events ({ clientKey, text, start, end, idType, idRepeat }) and the day plan. Resolves to
+         * { createdEvents: [{ clientKey, event }], plan }; throws with the server's message if nothing was saved */
+        async applyDayPlan(date, eventUpdates, newEvents, plan) {
+            const response = await postEndpoint("Event", "ApplyDayPlan", { date, eventUpdates, newEvents, plan });
+            if (!response?.status?.success) throw new Error(response?.status?.message || "Couldn't save the plan");
+
+            let events = [...this.events];
+            eventUpdates.forEach(update => {
+                let event = events.find(e => e.id == update.eventID);
+                if (event) {
+                    event.startAt = update.start;
+                    event.endAt = update.end;
+                }
+            });
+            response.result.createdEvents.forEach(created => replaceOrAddItem(created.event, events));
+            this.events = sortAsc(events);
+            return response.result;
+        },
         async deleteEvent(eventID) {
             return postEndpoint("Event", "DeleteEvent", { eventID });
         },

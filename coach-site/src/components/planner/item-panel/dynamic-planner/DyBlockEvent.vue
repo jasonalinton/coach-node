@@ -1,36 +1,30 @@
 <template>
-    <div class="dp-block-event d-flex flex-column" :data-event-id="eventId">
-        <div v-if="isComplete" class="header d-flex flex-row align-items-center complete">
-            <div class="action-icon complete">
-                <img :src="iconComplete" class="glyph complete-glyph" />
+    <div class="dp-block-event d-flex flex-column" :class="phase" :data-event-id="eventId">
+        <div class="progress-edge" :style="edgeStyle"></div>
+        <div class="header d-flex flex-row align-items-center">
+            <div class="title d-flex flex-column flex-grow-1">
+                <span class="text" @click="openEventForm">{{ event ? event.text : '' }}</span>
+                <span v-if="statusText" class="status" :class="{ [band?.name]: phase == 'ended' }">{{ statusText }}</span>
             </div>
-            <span class="text complete-text">{{ event ? event.text : '' }}</span>
-            <span class="points">{{ points.text }}</span>
-        </div>
-        <div v-else class="header d-flex flex-row align-items-center">
-            <div v-if="isPending" class="action-icon start" @click="onStart">
-                <img :src="iconStart" class="glyph start-glyph" />
-            </div>
-            <img v-else-if="isActive" :src="iconStop" class="action-icon stop" @click="onEnd" />
-            <span class="text" @click="openEventForm">{{ event ? event.text : '' }}</span>
-            <span class="points" @click="onPointsClick">{{ points.text }}</span>
-            <div class="delete-button" @click="onDeleteEvent">
+            <span class="points" :class="band?.name" @click="onPointsClick">{{ points.text }}</span>
+            <button v-if="action" class="action-button" type="button" @click.stop="action.run">{{ action.text }}</button>
+            <div v-if="eventId > 0" class="delete-button" @click="onDeleteEvent">
                 <img :src="iconDeleteX" width="13" height="13" />
             </div>
         </div>
         <div v-if="isExpanded" class="task-list d-flex flex-column">
-            <DyTaskItem v-for="task in tasks" :key="task.idTodo ?? task.id" :iteration-id="task.id" :save-event="saveEvent" />
+            <DyTaskItem v-for="task in tasks" :key="task.idTodo ?? task.id" :iteration-id="task.id" 
+                        :points="blockTaskPoints(block, task)" :save-event="saveEvent" />
         </div>
     </div>
 </template>
 
 <script>
 import DyTaskItem from './DyTaskItem.vue';
-import iconComplete from '@/assets/icons/icon-block-complete.svg';
-import iconStart from '@/assets/icons/icon-block-start.svg';
-import iconStop from '@/assets/icons/icon-block-stop.png';
+import { blockTaskPoints, progressBand, progressEdgeStyle } from './replan';
 import iconDeleteX from '@/assets/icons/icon-delete-x.svg';
 import { EVENTTYPE } from '../../../../model/constants';
+import { isToday } from '../../../../../utility/timeUtility';
 
 export default {
     name: 'DyBlockEvent',
@@ -45,10 +39,9 @@ export default {
             appStore: undefined,
             iterationStore: undefined,
             isExpanded: false,
-            iconComplete,
-            iconStart,
-            iconStop,
+            plannerStore: undefined,
             iconDeleteX,
+            blockTaskPoints,
         }
     },
     created: async function() {
@@ -58,6 +51,8 @@ export default {
         this.appStore = appStore.useAppStore();
         let iterationStore = await import('@/store/iterationStore');
         this.iterationStore = iterationStore.useIterationStore();
+        let plannerStore = await import('@/store/plannerStore');
+        this.plannerStore = plannerStore.usePlannerStore();
     },
     computed: {
         event() {
@@ -66,26 +61,65 @@ export default {
         eventId() {
             return this.event ? this.event.id : undefined;
         },
-        isPending() {
-            return true;
+        isViewingToday() {
+            let selectedDate = this.plannerStore ? this.plannerStore.selectedDate : undefined;
+            return !selectedDate || isToday(selectedDate);
         },
-        isActive() {
-            return !!this.event && !!this.event.startAt && !this.event.endAt;
+        // The planner's clock, which ticks every minute
+        now() {
+            return (this.plannerStore && this.plannerStore.currentTime) || new Date();
         },
-        isComplete() {
-            // Intentionally left for manual completion by the user — see plan notes.
-            return false;
+        // Started: the event is saved (Start, or a task logged saves it) or a task in it was logged
+        hasStarted() {
+            return (!!this.event && this.event.id > 0) || this.tasks.some(t => t.completedAt || t.attemptedAt);
+        },
+        /* notStarted: before its time, or in its time but not started. inProgress: in its time and started.
+         * ended: its time is over (End sets the end to now) */
+        phase() {
+            if (!this.event) return 'notStarted';
+            let now = +this.now;
+            if (now >= +new Date(this.event.endAt)) return 'ended';
+            if (now >= +new Date(this.event.startAt) && this.hasStarted) return 'inProgress';
+            return 'notStarted';
+        },
+        // Progress band of the points earned (see progressBand); none before the block has started
+        band() {
+            if (this.phase == 'notStarted') return undefined;
+            return progressBand(this.points.actual, this.points.potential);
+        },
+        edgeStyle() {
+            return progressEdgeStyle(this.band && this.points.actual > 0 ? this.band : undefined);
+        },
+        // How long it's been going, or how long it ran. No clock times: the time rail shows those
+        statusText() {
+            if (!this.event) return '';
+            let start = +new Date(this.event.startAt);
+            if (this.phase == 'inProgress') return `In progress · ${formatMinutes((+this.now - start) / 60000)}`;
+            if (this.phase == 'ended') {
+                if (!this.hasStarted) return 'Missed';
+                return `Ended · ${formatMinutes((+new Date(this.event.endAt) - start) / 60000)}`;
+            }
+            return '';
+        },
+        // The one action, shown on hover. Only today: Start and End use the current time, which would move a block
+        // on another day to today
+        action() {
+            if (!this.isViewingToday) return undefined;
+            if (this.phase == 'notStarted') return { text: 'Start', run: this.onStart };
+            if (this.phase == 'inProgress') return { text: 'End', run: this.onEnd };
+            return undefined;
         },
         tasks() {
-            return this.block.tasks.filter(t => t.wontFit == undefined || !t.wontFit);
+            return this.block.tasks;
         },
         points() {
             let actual = 0;
             let potential = 0;
             this.tasks.forEach(t => {
-                if (t.points) {
-                    potential += t.points;
-                    if (t.completedAt) actual += t.points;
+                let points = blockTaskPoints(this.block, t);
+                if (points) {
+                    potential += points;
+                    if (t.completedAt) actual += points;
                 }
             });
             return { actual, potential, text: `${actual}/${potential} pts` };
@@ -99,6 +133,13 @@ export default {
             if (isExpanded) this.fetchTaskIterations();
         },
     },
+}
+
+function formatMinutes(minutes) {
+    minutes = Math.max(Math.round(minutes), 0);
+    if (minutes < 60) return `${minutes} min`;
+    let rest = minutes % 60;
+    return rest ? `${Math.floor(minutes / 60)}h ${rest}m` : `${Math.floor(minutes / 60)}h`;
 }
 
 /* Load every task's iteration in one GetIterations request before the DyTaskItems render,
@@ -130,10 +171,13 @@ function onStart() {
     this.isExpanded = true;
 }
 
-function onEnd() {
+async function onEnd() {
     let now = new Date().toJSON();
-    this.event.endAt = now;
-    this.eventStore.updateEvent(this.event.id, this.event.text, this.event.startAt, this.event.endAt);
+    // Started by a logged task alone, it may not be saved yet
+    let event = await this.saveEvent();
+    if (!event) return;
+    event.endAt = now;
+    this.eventStore.updateEvent(event.id, event.text, event.startAt, event.endAt);
     this.tasks.filter(t => t.id > 0 && !t.completedAt).forEach(t => this.iterationStore.deleteIteration(t.id));
     this.isExpanded = false;
 }
@@ -154,10 +198,21 @@ function onDeleteEvent() {
 
 <style scoped>
 .dp-block-event {
+    position: relative;
+    overflow: hidden;
     background-color: #F9FAFB;
     user-select: none;
     border: 1px solid #E5E7EB;
     border-radius: 8px;
+}
+
+/* Progress: band color, filled from the bottom to how far the block is within its band (see progressEdgeStyle) */
+.progress-edge {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 5px;
 }
 
 .header {
@@ -165,38 +220,11 @@ function onDeleteEvent() {
     gap: 12px;
 }
 
-.action-icon {
-    width: 26px;
-    height: 26px;
-    border-radius: 13px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.action-icon.start,
-.action-icon.complete {
-    background-color: #10B981;
-    cursor: pointer;
-}
-
-.action-icon.stop {
-    cursor: pointer;
-}
-
-.glyph.start-glyph {
-    width: 13px;
-    height: 13px;
-}
-
-.glyph.complete-glyph {
-    width: 14px;
-    height: 14px;
+.title {
+    min-width: 0;
 }
 
 .text {
-    flex-grow: 1;
     font-size: 14px;
     font-weight: 600;
     color: #3B5BDB;
@@ -207,17 +235,42 @@ function onDeleteEvent() {
     cursor: pointer;
 }
 
-.complete .complete-text {
-    color: #374151;
-    text-decoration: line-through;
+.status {
+    font-size: 11px;
     font-weight: 500;
+    color: #4B5563;
 }
+
+.status.failed { color: #B91C1C; }
+.status.almost { color: #B45309; }
+.status.success { color: #047857; }
 
 .points {
     font-size: 12px;
-    color: #4B5563;
+    font-weight: 600;
+    color: #6B7280;
     cursor: pointer;
     flex-shrink: 0;
+}
+
+.points.failed { color: #B91C1C; }
+.points.almost { color: #B45309; }
+.points.success { color: #047857; }
+
+.notStarted .points {
+    color: #1E40AF;
+}
+
+.action-button {
+    font-size: 11px;
+    font-weight: 600;
+    color: #374151;
+    background-color: white;
+    border: 1px solid #DDE3DF;
+    border-radius: 6px;
+    padding: 3px 8px;
+    flex-shrink: 0;
+    visibility: hidden;
 }
 
 .delete-button {
@@ -234,6 +287,7 @@ function onDeleteEvent() {
     flex-shrink: 0;
 }
 
+.dp-block-event:hover .action-button,
 .dp-block-event:hover .delete-button {
     visibility: visible;
 }

@@ -1,5 +1,13 @@
 <template>
     <div class="dynamic-planner-panel d-flex flex-column">
+        <ReplanForm v-if="isReplanning"
+                    :blocks="allBlocks"
+                    :selected-date="selectedDate"
+                    :todoIDs="replanTodoIDs"
+                    :priorityLabels="replanPriorityLabels"
+                    :day-plan="dayPlan"
+                    @close="isReplanning = false" />
+        <template v-else>
         <div class="date-header d-flex flex-column">
             <div class="d-flex flex-row justify-content-between align-items-center">
                 <div class="date-label">
@@ -29,14 +37,18 @@
                 <DyBlockEvent class="flex-grow-1" :block="block" />
             </div>
         </div>
+        </template>
     </div>
 </template>
 
 <script>
 import DyBlockEvent from './DyBlockEvent.vue';
+import ReplanForm from './ReplanForm.vue';
+import { taskKey } from './replan';
 import { toShortWeekdayString, startOfDay, endOfDay, isToday, 
-    toNumberTimeString, timeToDate } from '../../../../../utility/timeUtility';
+    toNumberTimeString } from '../../../../../utility/timeUtility';
 import { sortAsc } from '../../../../../utility';
+import { currentKanbanRows } from '@/store/goalStore';
 import { EVENTTYPE, PRIORITY_GOAL, ITEMTYPES, TIMEFRAME, KANBAN_COLUMN } from '../../../../model/constants';
 import iconRefreshCw from '@/assets/icons/icon-refresh-cw.svg';
 import iconTrim from '@/assets/icons/icon-trim.svg';
@@ -45,7 +57,7 @@ const DEFAULT_TIME_ESTIMATE_MINUTES = 15;
 
 export default {
     name: 'DynamicPlannerPanel',
-    components: { DyBlockEvent },
+    components: { DyBlockEvent, ReplanForm },
     props: {
 
     },
@@ -60,7 +72,9 @@ export default {
             iconRefreshCw,
             iconTrim,
             toNumberTimeString,
-            end: "17:00"
+            isReplanning: false,
+            replanTodoIDs: [],
+            replanPriorityLabels: {},
         }
     },
     created: async function() {
@@ -94,8 +108,11 @@ export default {
         },
         /* A block is a routine block repeat on the selected day. Its event is the saved block event for that
          * repeat + day, or an unsaved (negative ID) one until it's started. Tasks don't need to be mapped to
-         * the event: each routine todo's task is found from that day's iterations */
-        blocks() {
+         * the event: each routine todo's task is found from that day's iterations.
+         * Includes blocks and tasks an approved replan removed; see blocks for what's shown.
+         * A replan that split a block saved the rest as a new block event; the tasks it moved are taken out of the
+         * split block and put in the new one here (see applySplits) */
+        allBlocks() {
             if (!this.selectedDate || !this.routineStore || !this.todoStore || !this.iterationStore) return [];
 
             let phantomID = -1;
@@ -107,16 +124,32 @@ export default {
                     key: `repeat-${repeat.id}`,
                     repeat,
                     event,
-                    tasks: this.getBlockTasks(event, repeat, routine),
+                    orderTime: repeatOrderTime(repeat),
+                    ...this.getBlockTasks(event, repeat, routine),
                 };
             });
 
             // Saved block events that aren't tied to an active repeat (e.g. created before events stored their repeat)
             this.blockEvents
                 .filter(e => !blocks.some(b => b.event === e))
-                .forEach(event => blocks.push({ key: `event-${event.id}`, repeat: undefined, event, tasks: this.getBlockTasks(event) }));
+                .forEach(event => blocks.push({ key: `event-${event.id}`, repeat: undefined, event, ...this.getBlockTasks(event),
+                    orderTime: repeatOrderTime(this.plannerStore.repeats.find(r => r.id == event.idRepeat)) }));
 
+            applySplits(blocks, this.dayPlan?.splits);
             return blocks.filter(b => b.tasks.length > 0);
+        },
+        dayPlan() {
+            return (this.plannerStore && this.selectedDate) ? this.plannerStore.getDayPlan(this.selectedDate) : undefined;
+        },
+        // The day's blocks without what the approved replan removed
+        blocks() {
+            if (!this.dayPlan) return this.allBlocks;
+            let removedBlockKeys = new Set(this.dayPlan.removedBlockKeys || []);
+            let removedTaskKeys = new Set(this.dayPlan.removedTaskKeys || []);
+            return this.allBlocks
+                .filter(block => !removedBlockKeys.has(block.key))
+                .map(block => ({ ...block, tasks: block.tasks.filter(task => !removedTaskKeys.has(taskKey(task))) }))
+                .filter(block => block.tasks.length > 0);
         },
         blockEvents() {
             if (!this.eventStore || !this.selectedDate) return [];
@@ -129,7 +162,7 @@ export default {
             return [...this.blocks].sort((a, b) => +new Date(a.event.startAt) - +new Date(b.event.startAt));
         },
         planButtonText() {
-            return this.blockEvents.length === 0 ? 'Plan' : 'Replan';
+            return (this.blockEvents.length === 0 && !this.dayPlan) ? 'Plan' : 'Replan';
         },
     },
     methods: {
@@ -137,9 +170,41 @@ export default {
     },
     watch: {
         selectedDate() {
+            this.isReplanning = false;
             this.fetchBlockEvents();
         }
     }
+}
+
+/* Minutes after midnight of the repeat's start time ("HH:mm"), or undefined without one */
+function repeatOrderTime(repeat) {
+    if (!repeat || !repeat.startTime) return undefined;
+    const [hours, minutes] = repeat.startTime.split(':').map(Number);
+    return hours * 60 + minutes;
+}
+
+/* Moves each split's tasks from the split block to the new block event that continues it. A task already in the
+ * new block (e.g. completed there, so its iteration is mapped to that event) isn't added twice */
+function applySplits(blocks, splits) {
+    (splits || []).forEach(split => {
+        let from = blocks.find(b => b.key == split.fromKey);
+        let to = blocks.find(b => b.key == `event-${split.eventID}`);
+        if (!from || !to) return;
+
+        // The new block takes the split block's place in the day
+        if (from.orderTime != null) to.orderTime = from.orderTime;
+
+        let keys = new Set(split.taskKeys);
+        let moving = from.tasks.filter(task => keys.has(taskKey(task)));
+        from.tasks = from.tasks.filter(task => !keys.has(taskKey(task)));
+        moving.forEach(task => {
+            let key = taskKey(task);
+            if (!to.tasks.some(t => taskKey(t) == key)) to.tasks.push(task);
+            to.timeEstimates[key] = from.timeEstimates[key] ?? to.timeEstimates[key];
+            to.points[key] = from.points[key] ?? to.points[key];
+            to.estimateSources[key] = from.estimateSources[key] ?? to.estimateSources[key];
+        });
+    });
 }
 
 function fetchBlockEvents() {
@@ -147,6 +212,8 @@ function fetchBlockEvents() {
     let start = startOfDay(this.selectedDate);
     let end = endOfDay(this.selectedDate);
     this.eventStore.getEvents(start, end, true);
+    // The day's approved replan: what it removed, its block order and its splits
+    if (this.plannerStore) this.plannerStore.fetchDayPlan(this.selectedDate);
     // The day's iterations, so tasks can find matching iterations (incl. ones scheduled to a time)
     if (this.iterationStore) this.iterationStore.getIterationsInRange(+start, +end);
 }
@@ -192,11 +259,17 @@ function newBlockEvent(repeat, routine, id) {
 }
 
 /* One task per routine todo, plus any iterations mapped to the event. A todo's task is, in order: the iteration
- * mapped to the event, its iteration completed that day, any iteration that day, or a new unsaved task */
+ * mapped to the event, its iteration completed that day, any iteration that day, or a new unsaved task.
+ * Returns { tasks, timeEstimates, points, estimateSources }: these map each task's key (taskKey) to its minutes,
+ * points, and where the minutes came from ('routine block', 'todo' or 'default'). They're kept apart from the tasks, which are the store's iterations, so they don't overwrite the
+ * iterations' own values and a todo's estimate or points changing is picked up on the next recompute */
 function getBlockTasks(event, repeat, routine) {
     let mapped = (event.iterations || []).map(i => this.iterationStore.getLoadedIterationsWithIDs([i.id])[0] || i);
     let todoIDOf = iteration => iteration.idTodo ?? iteration.todoID;
     let tasks = [];
+    let timeEstimates = {};
+    let points = {};
+    let estimateSources = {};
 
     // routine.todoIDs comes from the API in the routine's sort order (RoutineTodo.PositionTodo)
     (routine ? routine.todoIDs : []).forEach(idTodo => {
@@ -210,101 +283,68 @@ function getBlockTasks(event, repeat, routine) {
             || iterations[0]
             || this.iterationStore.newTask(todo, repeat_Todo);
 
-        // First check if the task/iteration has a time estimate, then check the repeat. Default to 15 minutes.
-        task.timeEstimate = task.timeEstimate || repeat_Todo?.timeEstimate || todo.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES;
+        // The todo's estimate for this routine block, then the todo's own. Default to 15 minutes.
+        timeEstimates[taskKey(task)] = repeat_Todo?.timeEstimate || todo.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES;
+        estimateSources[taskKey(task)] = repeat_Todo?.timeEstimate ? 'routine block' : (todo.timeEstimate ? 'todo' : 'default');
 
-        // If todo's repeat has points set it to the iteration (should this override the tasks points?)
-        if (repeat_Todo?.points) {
-            task.points = repeat_Todo.points;
-        }
+        // The todo's points for this routine block override the task's. An unsaved task uses the todo's current points
+        points[taskKey(task)] = repeat_Todo?.points || (task.id < 0 ? todo.points : task.points);
 
         tasks.push(task);
     });
 
     // Mapped iterations for todos that aren't in the routine
     mapped.filter(i => !tasks.includes(i) && !tasks.some(t => todoIDOf(t) == todoIDOf(i)))
-        .forEach(i => tasks.push(i));
+        .forEach(i => {
+            let todo = todoIDOf(i) != null ? this.todoStore.getItem(todoIDOf(i)) : undefined;
+            timeEstimates[taskKey(i)] = todo?.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES;
+            estimateSources[taskKey(i)] = todo?.timeEstimate ? 'todo' : 'default';
+            points[taskKey(i)] = i.points;
+            tasks.push(i);
+        });
 
-    return tasks;
+    return { tasks, timeEstimates, points, estimateSources };
 }
 
+/* Opens the Replan form with the todos' priority order. The form proposes the plan and saves it on approve */
 async function onPlanClick() {
-    // 1. Determine how much time do you have left?
-    let timeLeft = +(timeToDate(this.end, this.selectedDate)) - +new Date();
-    let minutesLeft = timeLeft / 1000 / 60;
-    let hoursLeft = minutesLeft / 60;
-
-    // 2. Get kanbans for priority goals, and build the ordered todo list
-    //    (used later to trim tasks that won't be completed in time)
-    let todoIDs = await this.getTodosInOrder();
-
-    let timeEstimate = this.blocks
-        .flatMap(block => block.tasks)
-        .reduce((total, task) => total + (task.timeEstimate || 0), 0);
-
-    // Get incomplete tasks in phantomEvents
-    let incompleteTasks = this.blocks
-        .flatMap(block => block.tasks)
-        .filter(task => !task.completedAt);
-
-    // Sort them based on the todo order using iteration.idTodo
-    incompleteTasks.sort((a, b) => {
-        let aIndex = todoIDs.indexOf(a.idTodo);
-        let bIndex = todoIDs.indexOf(b.idTodo);
-        if (aIndex == -1) aIndex = todoIDs.length;
-        if (bIndex == -1) bIndex = todoIDs.length;
-        return aIndex - bIndex;
-    });
-
-    // Create list of tasks that will fit
-    let tasksThatFit = [];
-    // Create list of tasks that wont fit
-    let tasksThatWontFit = [];
-
-    let minutesRemaining = minutesLeft;
-    incompleteTasks.forEach(task => {
-        let taskMinutes = (task.timeEstimate || 0);
-        if (taskMinutes <= minutesRemaining) {
-            tasksThatFit.push(task);
-            minutesRemaining -= taskMinutes;
-        } else {
-            let iteration = this.iterationStore.getIteration(task.id);
-            iteration.wontFit = true;
-            task.wontFit = true;
-            tasksThatWontFit.push(task);
-        }
-    });
+    let { todoIDs, labels } = await this.getTodosInOrder();
+    this.replanTodoIDs = todoIDs;
+    this.replanPriorityLabels = labels;
+    this.isReplanning = true;
 }
 
-// 2. Get kanbans for priority goals (primary, secondary, and tertiary)
-//    a. Using the kanban, get the id and position of active todos in the day timeframe
-//    b. Put the list of todo ids in order, primary then secondary, then tertiary
+/* Todo IDs in priority order, from the priority goals' Day lanes: primary, then secondary, then tertiary, each in
+ * lane order. A lane is each item's newest kanban row that's open and Active in the Day timeframe (as the priority
+ * goal panel shows it). A todo in the lane counts as itself; a goal counts as its todos and its sub-goals' todos.
+ * Returns { todoIDs, labels }, labels by todo ID saying where its priority came from (for Replan's Details) */
 async function getTodosInOrder() {
-    if (!this.goalStore) return [];
+    if (!this.goalStore) return { todoIDs: [], labels: {} };
 
-    let getActiveDayTodos = (rows) => {
-        return (rows || [])
-            .filter(row => row.idType == ITEMTYPES.TODO
-                && row.idTimeframe == TIMEFRAME.DAY
-                && row.idColumn == KANBAN_COLUMN.ACTIVE
-                && !row.dateRemoved)
-            .sort((a, b) => a.positionDescendant - b.positionDescendant)
-            .map(row => ({ id: row.idItem, position: row.positionDescendant }));
-    };
+    let todoIDs = [];
+    let labels = {};
+    let priorities = [['PRIMARY', 'Primary'], ['SECONDARY', 'Secondary'], ['TERTIARY', 'Tertiary']];
+    let rowsByPriority = await Promise.all(priorities.map(([key]) => this.goalStore.getGoalKanban(PRIORITY_GOAL[key])));
 
-    let todosByPriority = {};
-    for (let key of ['PRIMARY', 'SECONDARY', 'TERTIARY']) {
-        let rows = (await this.goalStore.getGoalKanban(PRIORITY_GOAL[key])) || [];
-        todosByPriority[key] = getActiveDayTodos(rows);
-    }
+    priorities.forEach(([, name], index) => {
+        let lane = Object.values(currentKanbanRows(rowsByPriority[index] || []))
+            .filter(row => !row.dateRemoved && row.idColumn == KANBAN_COLUMN.ACTIVE && row.idTimeframe == TIMEFRAME.DAY)
+            .sort((a, b) => a.positionDescendant - b.positionDescendant);
 
-    let todoIDs = [
-        ...todosByPriority.PRIMARY,
-        ...todosByPriority.SECONDARY,
-        ...todosByPriority.TERTIARY,
-    ].map(todo => todo.id);
+        lane.forEach((row, position) => {
+            let isGoal = row.idType == ITEMTYPES.GOAL;
+            let ids = isGoal ? this.goalStore.getDescendantIDs(row.idItem).todoIDs
+                : (row.idType == ITEMTYPES.TODO ? [row.idItem] : []);
+            let goal = isGoal ? this.goalStore.getItem(row.idItem) : undefined;
+            ids.forEach(id => {
+                if (labels[id]) return;
+                todoIDs.push(id);
+                labels[id] = { priority: name, position: position + 1, goal: goal ? goal.text : undefined };
+            });
+        });
+    });
 
-    return todoIDs;
+    return { todoIDs, labels };
 }
 
 function onTrimClick() {

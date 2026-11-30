@@ -6,8 +6,8 @@
                 <img v-else-if="status === 'complete'" :src="iconStatusCheck" class="check-img" />
                 <div v-else-if="status === 'partial'" class="minus-line"></div>
             </div>
-            <div class="d-flex" :class="{ 'flex-column': iteration && iteration.points }">
-                <span v-if="iteration && iteration.points" class="points">{{ iteration.points }} pts</span>
+            <div class="d-flex" :class="{ 'flex-column': taskPoints }">
+                <span v-if="taskPoints" class="points">{{ taskPoints }} pts</span>
                 <span class="text" @click="onTextClick" @dblclick="onTextDblClick">{{ text }}</span>
             </div>
         </div>
@@ -23,12 +23,15 @@
 import iconStatusIncomplete from '@/assets/icons/icon-status-incomplete.svg';
 import iconStatusCheck from '@/assets/icons/icon-status-check.svg';
 import iconDeleteX from '@/assets/icons/icon-delete-x.svg';
+import { startOfDay, endOfDay } from '../../../../../utility/timeUtility';
 
 export default {
     name: 'DyTaskItem',
     components: {  },
     props: {
         iterationId: { type: Number },
+        // The task's points in its block (the routine block's points for the todo can override the iteration's)
+        points: { type: Number, default: undefined },
         // Resolves to the block's saved event (creating it if needed) so completed iterations can be mapped to it
         saveEvent: { type: Function },
     },
@@ -75,6 +78,10 @@ export default {
                 return iteration;
             }
         },
+        taskPoints() {
+            if (this.points != null) return this.points;
+            return this.iteration ? this.iteration.points : undefined;
+        },
         text() {
             if (this.iteration && !this.iteration.text) {
                 let todo = this.todoStore.getItem(this.iteration.idTodo);
@@ -104,18 +111,29 @@ export default {
     },
 }
 
-async function markComplete() {
-    let now = new Date().toJSON();
-    let iteration = this.iteration;
-    iteration.attemptedAt = now;
-    iteration.completedAt = now;
+/* When to log a completion: now when viewing today. On another day, when the block ended (or the day's edge when
+ * the block's time isn't known), kept within that day, so it counts for the day being viewed, not today */
+function logTime(selectedDate, event) {
+    let now = new Date();
+    let dayStart = startOfDay(selectedDate);
+    let dayEnd = endOfDay(selectedDate);
+    if (+now >= +dayStart && +now <= +dayEnd) return now;
+    let at = (event && event.endAt) ? new Date(event.endAt) : (+now < +dayStart ? dayStart : dayEnd);
+    return new Date(Math.min(Math.max(+at, +dayStart), +dayEnd));
+}
 
+async function markComplete() {
+    let iteration = this.iteration;
     let event = this.saveEvent ? await this.saveEvent() : undefined;
+    let at = logTime(this.selectedDate, event).toJSON();
+    iteration.attemptedAt = at;
+    iteration.completedAt = at;
+
     if (iteration.id < 0) {
-        this.iterationStore.completeRepeatIteration(this.idTodo, iteration.repeatID, null, iteration.points, now, 
+        this.iterationStore.completeRepeatIteration(this.idTodo, iteration.repeatID, null, this.taskPoints, at, 
             this.selectedDate, this.selectedDate, event?.id);
     } else {
-        this.iterationStore.toggleCompletion(iteration.id, now, now);
+        this.iterationStore.toggleCompletion(iteration.id, at, at);
         // Map it to the block event, unless it's already mapped to an event
         if (event && iteration.eventID == null) {
             this.eventStore.mapIterationToEvent(event.id, iteration.id);
