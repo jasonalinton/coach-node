@@ -94,7 +94,8 @@ export default {
             handler() {
                 this.setExerciseList();
             },
-            deep: true
+            deep: true,
+            immediate: true
         },
         searchTerm() {
             this.setExerciseList();

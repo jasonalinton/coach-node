@@ -89,7 +89,8 @@ export default {
             handler() {
                 this.setVariationList();
             },
-            deep: true
+            deep: true,
+            immediate: true
         },
         searchTerm() {
             this.setVariationList();

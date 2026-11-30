@@ -172,7 +172,6 @@ export default {
         setInterval(function () {
             _this.now = Date.now()
         }, 1000);
-        this.loadLoopsOverride();
     },
     mounted: function() {
         document.addEventListener('click', this.closeMenu);
@@ -311,20 +310,32 @@ export default {
         }
     },
     watch: {
-        workout() {
-            if (this.workout.iteration) {
-                if (this.workout.iteration.startAt) {
-                    this.startAt = this.workout.iteration.startAt;
+        workout: {
+            handler(workout, oldWorkout) {
+                if (!workout) return;
+                let iteration = workout.iteration;
+                // Switching workouts: drop the previous workout's times
+                if (oldWorkout && oldWorkout.id != workout.id) {
+                    this.startAt = undefined;
+                    this.endAt = undefined;
+                    this.completion.isActive = false;
                 }
-                if (this.workout.iteration.endAt) {
-                    this.endAt = this.workout.iteration.endAt;
+                if (iteration && iteration.startAt) {
+                    this.startAt = iteration.startAt;
                 }
-            }
+                if (iteration && iteration.endAt) {
+                    this.endAt = iteration.endAt;
+                }
+            },
+            immediate: true
         },
-        id(value) {
-            let exercise = this.workoutStore.getActiveExercise(value);
-            this.appStore.setActiveExercise(exercise.idWorkoutExercise);
-            this.loadLoopsOverride();
+        id: {
+            handler(value) {
+                let exercise = this.workoutStore.getActiveExercise(value);
+                if (exercise) this.appStore.setActiveExercise(exercise.idWorkoutExercise);
+                this.loadLoopsOverride();
+            },
+            immediate: true
         }
     }
 }

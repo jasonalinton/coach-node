@@ -173,19 +173,22 @@ export default {
         // }
     },
     watch: {
-        sets() {
-            if (this.isAdvancePending) {
-                this.isAdvancePending = false;
-                if (this.advance()) return;
-            }
-            for (let i = 0; i < this.sets.length; i++) {
-                if (this.sets[i].iteration == undefined) {
-                    this.activeSetID = this.sets[i].id;
-                    break;
-                } else if (i == this.sets.length-1) {
-                    let exercise = this.workoutStore.getNextWorkoutExercise(this.idWorkout, this.activeExercise.id);
-                    if (exercise) {
-                        this.appStore.setActiveExercise(exercise.idWorkoutExercise);
+        sets: {
+            immediate: true,
+            handler() {
+                if (this.isAdvancePending) {
+                    this.isAdvancePending = false;
+                    if (this.advance()) return;
+                }
+                for (let i = 0; i < this.sets.length; i++) {
+                    if (this.sets[i].iteration == undefined) {
+                        this.activeSetID = this.sets[i].id;
+                        break;
+                    } else if (i == this.sets.length-1) {
+                        let exercise = this.workoutStore.getNextWorkoutExercise(this.idWorkout, this.activeExercise.id);
+                        if (exercise) {
+                            this.appStore.setActiveExercise(exercise.idWorkoutExercise);
+                        }
                     }
                 }
             }

@@ -416,11 +416,14 @@ export default {
         }
     },
     watch: {
-        id(value) {
-            if (value && this.workoutStore) {
-                const ex = this.workoutStore.getActiveExercise(value)
-                if (ex) this.appStore.setActiveExercise(ex.idWorkoutExercise)
-            }
+        id: {
+            handler(value) {
+                if (value) {
+                    const ex = this.workoutStore.getActiveExercise(value)
+                    if (ex) this.appStore.setActiveExercise(ex.idWorkoutExercise)
+                }
+            },
+            immediate: true
         }
     }
 }
