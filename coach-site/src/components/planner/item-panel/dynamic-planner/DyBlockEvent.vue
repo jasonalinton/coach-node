@@ -21,7 +21,8 @@
 
 <script>
 import DyTaskItem from './DyTaskItem.vue';
-import { blockTaskPoints, progressBand, progressEdgeStyle } from './replan';
+import { blockTaskPoints, progressBand, progressEdgeStyle, taskKey } from './replan';
+import { dayPlanDate } from '@/store/plannerStore';
 import iconDeleteX from '@/assets/icons/icon-delete-x.svg';
 import { EVENTTYPE } from '../../../../model/constants';
 import { isToday } from '../../../../../utility/timeUtility';
@@ -39,6 +40,7 @@ export default {
             appStore: undefined,
             iterationStore: undefined,
             isExpanded: false,
+            isStartingAgain: false,
             plannerStore: undefined,
             iconDeleteX,
             blockTaskPoints,
@@ -111,10 +113,14 @@ export default {
             if (!this.isViewingToday) return undefined;
             if (this.phase == 'notStarted' || this.isMissed) return { text: 'Start', run: this.onStart };
             if (this.phase == 'inProgress') return { text: 'End', run: this.onEnd };
+            if (this.phase == 'ended' && this.incompleteTasks.length > 0) return { text: 'Start again', run: this.onStartAgain };
             return undefined;
         },
         tasks() {
             return this.block.tasks;
+        },
+        incompleteTasks() {
+            return this.tasks.filter(t => !t.completedAt);
         },
         points() {
             let actual = 0;
@@ -130,7 +136,7 @@ export default {
         },
     },
     methods: {
-        onStart, onEnd, onPointsClick, openEventForm, onDeleteEvent, fetchTaskIterations, saveEvent,
+        onStart, onEnd, onStartAgain, syncClock, onPointsClick, openEventForm, onDeleteEvent, fetchTaskIterations, saveEvent,
     },
     watch: {
         isExpanded(isExpanded) {
@@ -160,9 +166,17 @@ function saveEvent(event = this.event) {
     return this.eventStore.saveOrUpdateEvent(event, { idType: EVENTTYPE.BLOCKROUTINE, idRepeat: this.block.repeat?.id });
 }
 
+/* The planner's clock only ticks each minute. Start, End and Start again set times to the current time, so the clock
+ * is moved up to it first; otherwise the phase (and the button) wouldn't change until the next tick */
+function syncClock() {
+    let now = new Date();
+    if (this.plannerStore) this.plannerStore.currentTime = now;
+    return now;
+}
+
 function onStart() {
     let duration = (new Date(this.event.endAt)).getTime() - (new Date(this.event.startAt)).getTime();
-    let now = new Date();
+    let now = this.syncClock();
     let startAt = now.toJSON();
     let endAt = new Date(now.getTime() + duration).toJSON();
     if (this.event.id < 0) {
@@ -176,7 +190,7 @@ function onStart() {
 }
 
 async function onEnd() {
-    let now = new Date().toJSON();
+    let now = this.syncClock().toJSON();
     // Started by a logged task alone, it may not be saved yet
     let event = await this.saveEvent();
     if (!event) return;
@@ -184,6 +198,39 @@ async function onEnd() {
     this.eventStore.updateEvent(event.id, event.text, event.startAt, event.endAt);
     this.tasks.filter(t => t.id > 0 && !t.completedAt).forEach(t => this.iterationStore.deleteIteration(t.id));
     this.isExpanded = false;
+}
+
+/* Continues an ended block that has tasks left: a new block event with the same name starts now, sized to the left
+ * tasks' estimates (at least 15 min), and the day plan records a split that moves those tasks to it (the same way a
+ * replan continues an interrupted block; see applySplits in DynamicPlannerPanel) */
+async function onStartAgain() {
+    if (this.isStartingAgain) return;
+    this.isStartingAgain = true;
+    try {
+        let event = await this.saveEvent();
+        if (!event) return;
+        let taskKeys = this.incompleteTasks.map(taskKey);
+        let minutes = taskKeys.reduce((sum, key) => sum + ((this.block.timeEstimates || {})[key] || 15), 0);
+        let start = this.syncClock();
+        let end = new Date(+start + Math.max(minutes, 15) * 60000);
+
+        let date = this.plannerStore.selectedDate;
+        let dayPlan = this.plannerStore.getDayPlan(date) || {};
+        let fromKey = this.block.key;
+        let clientKey = `restart-${fromKey}-${+start}`;
+        let plan = {
+            endTime: dayPlan.endTime,
+            removedBlockKeys: dayPlan.removedBlockKeys || [],
+            removedTaskKeys: dayPlan.removedTaskKeys || [],
+            blockOrder: dayPlan.blockOrder || [],
+            splits: [...(dayPlan.splits || []), { fromKey, newEventKey: clientKey, taskKeys }],
+        };
+        let newEvents = [{ clientKey, text: event.text, start: start.toJSON(), end: end.toJSON(), idType: EVENTTYPE.BLOCKROUTINE }];
+        let result = await this.eventStore.applyDayPlan(dayPlanDate(date), [], newEvents, plan);
+        this.plannerStore.setDayPlan(date, result.plan);
+    } finally {
+        this.isStartingAgain = false;
+    }
 }
 
 function onPointsClick() {
