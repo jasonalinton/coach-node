@@ -38,7 +38,7 @@
                             <label :for="`todo-${id}-time-estimate`">Time Estimate</label>
                             <input type="number" class="form-control form-control-sm" :id="`todo-${id}-time-estimate`"
                                     :value="todoClone.timeEstimate"
-                                    @blur="todoClone.timeEstimate = $event.target.value">
+                                    @blur="saveTimeEstimate($event.target.value)">
                         </div>
                         <!-- Type -->
                         <div class="input-wrrapper d-flex flex-row">
@@ -509,6 +509,14 @@ export default {
                 if (this.points.value.trim() != "" && this.points.value != this.points.oldValue) {
                     this.store.savePoints(this.id, this.points.value);
                 }
+            }
+        },
+        saveTimeEstimate(value) {
+            let timeEstimate = (value === "" || value == null) ? null : parseInt(value);
+            if (Number.isNaN(timeEstimate) || timeEstimate == this.todoClone.timeEstimate) return;
+            this.todoClone.timeEstimate = timeEstimate;
+            if (this.id > 0) {
+                this.store.saveTimeEstimate(this.id, timeEstimate);
             }
         },
         saveType() {

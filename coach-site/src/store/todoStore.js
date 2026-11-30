@@ -266,6 +266,12 @@ export const useTodoStore = defineStore('todo', {
             };
             return this.saveTodo(model);
         },
+        saveTimeEstimate(todoID, timeEstimate) {
+            let model = { id: todoID };
+            if (timeEstimate == null) model.isTimeEstimateNull = true;
+            else model.timeEstimate = timeEstimate;
+            return this.saveTodo(model);
+        },
         saveType(todoID, typeID) {
             let model = {
                 id: todoID,
