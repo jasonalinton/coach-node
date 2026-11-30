@@ -12,17 +12,16 @@
             <div class="d-flex flex-row justify-content-between align-items-center">
                 <div class="date-label">
                     <span class="relative">{{ isToday ? 'Today' : 'Day' }}</span>
-                    <span class="dash">-</span>
+                    <span class="dot">·</span>
                     <span class="date">{{ dateText }}</span>
                 </div>
-                <div class="cta d-flex flex-row">
-                    <button class="btn-sm btn-primary plan-button" type="button" @click="onPlanClick">
-                        <img :src="iconRefreshCw" width="16" height="16" />
+                <div class="cta d-flex flex-row align-items-center">
+                    <button class="plan-button" type="button" @click="onPlanClick">
+                        <img :src="iconRefreshCw" width="14" height="14" />
                         <span>{{ planButtonText }}</span>
                     </button>
-                    <button class="btn-sm btn-warning trim-button" type="button" @click="onTrimClick">
-                        <img :src="iconTrim" width="16" height="16" />
-                        <span>Trim</span>
+                    <button class="trim-button" type="button" title="Trim" @click="onTrimClick">
+                        <img :src="iconTrim" width="14" height="14" />
                     </button>
                 </div>
             </div>
@@ -359,47 +358,56 @@ function onTrimClick() {
 }
 
 .date-label {
-    font-size: 16px;
+    font-size: 14px;
 }
 
 .date-label .relative {
-    font-weight: 600;
+    font-weight: 500;
     color: #3B5BDB;
 }
 
-.date-label .dash {
-    margin: 0 4px;
-    color: #374151;
+.date-label .dot {
+    margin: 0 6px;
+    color: #9CA3AF;
 }
 
 .date-label .date {
-    font-weight: 600;
+    font-weight: 400;
     color: #374151;
+}
+
+.cta {
+    gap: 4px;
 }
 
 .cta button {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 6px;
-    border-radius: 16px;
     border: none;
-    padding: 6px 14px 6px 10px;
-    font-size: 13px;
-    font-weight: 600;
-    color: white;
-}
-
-.cta button + button {
-    margin-left: 8px;
+    border-radius: 14px;
+    background-color: transparent;
 }
 
 .plan-button {
-    background-color: #3B5BDB;
+    gap: 5px;
+    padding: 4px 12px 4px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #3B5BDB;
+    background-color: #EEF2FF !important;
+}
+
+.plan-button:hover {
+    background-color: #E0E7FF !important;
 }
 
 .trim-button {
-    background-color: #F59E0B;
+    padding: 5px;
+}
+
+.trim-button:hover {
+    background-color: #F3F4F6 !important;
 }
 
 .divider {
