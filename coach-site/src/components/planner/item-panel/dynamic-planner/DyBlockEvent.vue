@@ -90,22 +90,26 @@ export default {
         edgeStyle() {
             return progressEdgeStyle(this.band && this.points.actual > 0 ? this.band : undefined);
         },
+        // Its time is over and it never started
+        isMissed() {
+            return this.phase == 'ended' && !this.hasStarted;
+        },
         // How long it's been going, or how long it ran. No clock times: the time rail shows those
         statusText() {
             if (!this.event) return '';
             let start = +new Date(this.event.startAt);
             if (this.phase == 'inProgress') return `In progress · ${formatMinutes((+this.now - start) / 60000)}`;
             if (this.phase == 'ended') {
-                if (!this.hasStarted) return 'Missed';
+                if (this.isMissed) return 'Missed';
                 return `Ended · ${formatMinutes((+new Date(this.event.endAt) - start) / 60000)}`;
             }
             return '';
         },
         // The one action, shown on hover. Only today: Start and End use the current time, which would move a block
-        // on another day to today
+        // on another day to today. A missed block can still be started: it moves to now, keeping its length
         action() {
             if (!this.isViewingToday) return undefined;
-            if (this.phase == 'notStarted') return { text: 'Start', run: this.onStart };
+            if (this.phase == 'notStarted' || this.isMissed) return { text: 'Start', run: this.onStart };
             if (this.phase == 'inProgress') return { text: 'End', run: this.onEnd };
             return undefined;
         },
