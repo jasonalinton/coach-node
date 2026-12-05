@@ -560,7 +560,7 @@ export default {
             this.json = this.blurb.json ? JSON.parse(this.blurb.json) : legacyTextToOutputData(this.blurb.text);
             this.selectedTypeIDs = (this.blurb.typeIDs || []).map(x => x.id);
             this.idType = this.blurb.idType ?? BLURBTYPE.BLURB;
-            this.primaryIdMappingType = this.blurb.idMappingType ?? undefined;
+            this.primaryIdMappingType = this.blurb.idMappingType || undefined;
 
             const T = this.BLURB_MAPPING_TYPE;
             const idListsByType = {
@@ -611,7 +611,7 @@ export default {
 
             // Keep the blurb's primary mapping type first
             groups.sort((a, b) => (b.idMappingType == this.blurb.idMappingType) - (a.idMappingType == this.blurb.idMappingType));
-            if (groups.length == 0) groups.push({ idMappingType: this.blurb.idMappingType, mappings: [] });
+            if (groups.length == 0) groups.push({ idMappingType: this.blurb.idMappingType || undefined, mappings: [] });
 
             this.mappingGroups = groups;
             this.originalMappings = groups.flatMap(g => g.mappings);
