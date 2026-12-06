@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { postEndpoint } from '../api/api'
 import { replaceOrAddItem, removeItemByID } from '../../utility'
 
@@ -70,3 +70,9 @@ export const useAilmentStore = defineStore('ailment', {
         },
     }
 })
+
+/* Hot-swap the store's actions in dev. Without this, a page keeps the store it first loaded until it's reloaded,
+   while its components hot-update - so a component can call an action argument the old store doesn't know about */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useAilmentStore, import.meta.hot));
+}

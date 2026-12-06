@@ -47,7 +47,7 @@
                 <div v-for="(question, index) in questions" :key="index" class="question d-flex align-items-start gap-2">
                     <span class="bullet">•</span>
                     <span class="flex-grow-1">{{ question }}</span>
-                    <img class="icon-button delete" src="/icon/delete-lite.png" width="14" height="14" @click="removeQuestion(index)"/>
+                    <img class="icon-button delete" src="/icon/delete-dark.png" width="14" height="14" @click="removeQuestion(index)"/>
                 </div>
                 <input class="textbox" v-model="newQuestion" placeholder="Add a question, press Enter" @keydown.enter="addQuestion"/>
             </div>

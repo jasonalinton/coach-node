@@ -37,7 +37,7 @@
                     <span class="related-label">{{ linkLabel(link) }}</span>
                     <span class="link related-name" @click="appStore.openAilmentPanel('detail', link.linkedAilmentID)">{{ linkedName(link) }}</span>
                     <span class="flex-grow-1"></span>
-                    <img class="icon-button delete" src="/icon/delete-lite.png" width="14" height="14" title="Remove link"
+                    <img class="icon-button delete" src="/icon/delete-dark.png" width="14" height="14" title="Remove link"
                          @click="removeLink(link)"/>
                 </div>
                 <span v-if="!ailment.links.length && !isLinking" class="sub">Not linked to other ailments.</span>
@@ -67,7 +67,7 @@
                             @saved="isAddingEarlier = false" @cancel="isAddingEarlier = false"/>
             <template v-for="entry in shownEntries" :key="entry.id">
             <AilmentLogForm v-if="editingEntryID == entry.id" class="entry-edit" :ailment="ailment" :editEntry="entry"
-                            @saved="editingEntryID = undefined" @cancel="editingEntryID = undefined"/>
+                            @saved="editingEntryID = undefined" @cancel="editingEntryID = undefined" @deleted="editingEntryID = undefined"/>
             <div v-else class="entry d-flex" title="Click to edit" @click="editingEntryID = entry.id">
                 <div class="badge" :style="{ 'background-color': painColor(entry.pain) }">{{ entry.pain ?? '–' }}</div>
                 <div class="d-flex flex-column flex-grow-1">
@@ -78,7 +78,7 @@
                     </div>
                     <span v-if="entry.note" class="note">{{ entry.note }}</span>
                 </div>
-                <img class="icon-button delete" src="/icon/delete-lite.png" width="14" height="14" title="Delete entry"
+                <img class="icon-button delete" src="/icon/delete-dark.png" width="14" height="14" title="Delete entry"
                      @click.stop="deleteEntry(entry)"/>
             </div>
             </template>
@@ -196,7 +196,8 @@ export default {
             if (confirm(`Remove the link to ${this.linkedName(link)}?`)) this.ailmentStore.deleteLink(link.id);
         },
         deleteEntry(entry) {
-            if (confirm('Delete this check-in?')) this.ailmentStore.deleteEntry(entry.id);
+            let what = entry.idIteration ? 'this earlier time (and its task)' : 'this check-in';
+            if (confirm(`Delete ${what}?`)) this.ailmentStore.deleteEntry(entry.id);
         },
         async deleteAilment() {
             if (!confirm(`Delete ${this.ailment.name} and all its check-ins? Mark it Resolved instead to keep its history.`)) return;

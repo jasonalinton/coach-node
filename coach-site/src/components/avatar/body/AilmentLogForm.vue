@@ -23,6 +23,7 @@
         </label>
         <TagChips v-if="!isEdit && !earlier" label="Status" :options="AILMENT.STATUSES" v-model="status" required/>
         <div class="d-flex justify-content-end gap-1">
+            <button v-if="isEdit" type="button" class="form-btn danger me-auto" :disabled="isSaving" @click="deleteEntry">Delete</button>
             <button type="button" class="form-btn outline" @click="$emit('cancel')">Cancel</button>
             <button type="button" class="form-btn primary" :disabled="!canSave" @click="save">{{ isEdit ? 'Save' : earlier ? 'Add' : 'Log' }}</button>
         </div>
@@ -48,7 +49,7 @@ export default {
         /* A new entry for a time before the ailment started */
         earlier: Boolean,
     },
-    emits: ['saved', 'cancel', 'openDetail'],
+    emits: ['saved', 'cancel', 'openDetail', 'deleted'],
     setup() {
         return {
             ailmentStore: useAilmentStore()
@@ -84,6 +85,14 @@ export default {
         }
     },
     methods: {
+        async deleteEntry() {
+            let what = this.editEntry.idIteration ? 'this earlier time (and its task)' : 'this check-in';
+            if (!confirm(`Delete ${what}?`)) return;
+            this.isSaving = true;
+            let saved = await this.ailmentStore.deleteEntry(this.editEntry.id);
+            this.isSaving = false;
+            if (saved) this.$emit('deleted', saved);
+        },
         async save() {
             this.isSaving = true;
             let saved = this.isEdit
