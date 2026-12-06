@@ -7,6 +7,11 @@
         <TagChips label="Front / back" :options="surfaces" v-model="ailment.isBack" required/>
         <TagChips label="Type" :options="AILMENT.TYPES" v-model="ailment.type"/>
         <input class="textbox" v-model="ailment.howItHappened" placeholder="How it happened"/>
+        <ExercisePicker label="Exercise you were doing (if any)" v-model="ailment.idExercise"/>
+        <div class="d-flex flex-column">
+            <span class="label">Dance move you were doing (if any)</span>
+            <input class="textbox" v-model="ailment.danceMove" placeholder="e.g. Pirouette from fourth"/>
+        </div>
         <div class="d-flex flex-column">
             <span class="label">Started</span>
             <input class="textbox date-picker" type="date" v-model="ailment.startedAt"/>
@@ -24,11 +29,12 @@ import { useAilmentStore } from '../../../store/ailmentStore';
 import { AILMENT } from '../../../model/constants';
 import TagChips from './TagChips.vue';
 import PainScale from './PainScale.vue';
+import ExercisePicker from './ExercisePicker.vue';
 
 /* New ailment (prefilled from where the avatar was clicked) or edit an existing one's details */
 export default {
     name: 'AilmentForm',
-    components: { TagChips, PainScale },
+    components: { TagChips, PainScale, ExercisePicker },
     props: {
         initial: Object,
         /* { mapX, mapY, name, side } when the avatar is clicked while the form is open */
@@ -51,7 +57,7 @@ export default {
             ailment: {
                 id: 0, name: "", detail: "", side: undefined, isBack: false, type: undefined, howItHappened: "",
                 startedAt: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
-                status: "same", mapX: undefined, mapY: undefined,
+                status: "same", mapX: undefined, mapY: undefined, idExercise: undefined, danceMove: "",
                 ...this.initial
             },
             pain: undefined,

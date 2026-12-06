@@ -12,6 +12,7 @@
                 </div>
                 <span class="sub">{{ subText }}</span>
                 <span v-if="ailment.howItHappened" class="how">How it happened: {{ ailment.howItHappened }}</span>
+                <span v-if="doingText(ailment)" class="how">Doing when it happened: {{ doingText(ailment) }}</span>
             </div>
 
             <!-- Related ailments -->
@@ -92,6 +93,7 @@
 <script>
 import { useAilmentStore } from '../../../../store/ailmentStore';
 import { useAppStore } from '../../../../store/appStore';
+import { useWorkoutStore } from '../../../../store/workoutStore';
 import { AILMENT } from '../../../../model/constants';
 import { painColor, painEntries, daysSince, formatEntryDate } from '../../../avatar/body/ailmentUtility';
 import AilmentForm from '../../../avatar/body/AilmentForm.vue';
@@ -109,8 +111,12 @@ export default {
     setup() {
         return {
             ailmentStore: useAilmentStore(),
-            appStore: useAppStore()
+            appStore: useAppStore(),
+            workoutStore: useWorkoutStore()
         };
+    },
+    created: function() {
+        if (!this.workoutStore.exercises.length) this.workoutStore.getExercises(true);
     },
     data: function () {
         return {
@@ -175,7 +181,14 @@ export default {
             let parts = [...entry.feels];
             if (entry.worseWith.length) parts.push(`worse: ${entry.worseWith.join(', ').toLowerCase()}`);
             if (entry.helped.length) parts.push(`helped: ${entry.helped.join(', ').toLowerCase()}`);
+            let flaredBy = this.doingText(entry);
+            if (flaredBy) parts.push(`flared up by: ${flaredBy}`);
             return parts.join(' · ');
+        },
+        /* "Exercise · dance move", either one, or "" */
+        doingText(item) {
+            let exercise = item.idExercise ? this.workoutStore.getExercise(item.idExercise)?.name : undefined;
+            return [exercise, item.danceMove].filter(Boolean).join(' · ');
         },
         linkLabel(link) {
             if (link.type == 'connected') return 'Possibly connected to';

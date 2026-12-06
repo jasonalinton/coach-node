@@ -17,6 +17,11 @@
         <TagChips label="Feels like" :options="AILMENT.FEELS" v-model="entry.feels" multiple/>
         <TagChips label="Worse with" :options="AILMENT.WORSE_WITH" v-model="entry.worseWith" multiple/>
         <TagChips label="Helped" :options="AILMENT.HELPED" v-model="entry.helped" multiple/>
+        <ExercisePicker label="Exercise that flares it up (if any)" v-model="entry.idExercise"/>
+        <div class="d-flex flex-column">
+            <span class="label">Dance move that flares it up (if any)</span>
+            <input class="textbox" v-model="entry.danceMove" placeholder="e.g. Relevé in fifth"/>
+        </div>
         <textarea class="textarea note" v-model="entry.note" placeholder="Note" rows="3"></textarea>
         <label class="pt-visit d-flex align-items-center gap-1">
             <input type="checkbox" v-model="entry.isPTVisit"/> PT visit (note what your therapist said)
@@ -36,12 +41,13 @@ import { AILMENT } from '../../../model/constants';
 import { latestEntry, formatEntryDate } from './ailmentUtility';
 import TagChips from './TagChips.vue';
 import PainScale from './PainScale.vue';
+import ExercisePicker from './ExercisePicker.vue';
 
 /* Today's check-in on an ailment, or edit an existing one (pass editEntry), or add an earlier time the spot
    felt off (earlier). Editing and earlier show a date and time instead of the ailment's status */
 export default {
     name: 'AilmentLogForm',
-    components: { TagChips, PainScale },
+    components: { TagChips, PainScale, ExercisePicker },
     props: {
         ailment: Object,
         /* An existing entry to edit */
@@ -60,8 +66,9 @@ export default {
             AILMENT,
             entry: this.editEntry
                 ? { ...this.editEntry, feels: [...this.editEntry.feels], worseWith: [...this.editEntry.worseWith],
-                    helped: [...this.editEntry.helped], note: this.editEntry.note || "" }
-                : { id: 0, idAilment: this.ailment.id, pain: undefined, feels: [], worseWith: [], helped: [], note: "", isPTVisit: false },
+                    helped: [...this.editEntry.helped], note: this.editEntry.note || "", danceMove: this.editEntry.danceMove || "" }
+                : { id: 0, idAilment: this.ailment.id, pain: undefined, feels: [], worseWith: [], helped: [], note: "", isPTVisit: false,
+                    idExercise: undefined, danceMove: "" },
             localDateTime: this.editEntry ? toLocalInput(new Date(this.editEntry.dateTime))
                 : this.earlier ? toLocalInput(earlierDefault(this.ailment)) : undefined,
             status: this.ailment.status,
@@ -81,7 +88,7 @@ export default {
             let e = this.entry;
             if (this.isEdit || this.earlier) return !this.isSaving && !!this.localDateTime;
             return !this.isSaving && (e.pain != undefined || e.note.trim() || e.feels.length || e.worseWith.length
-                || e.helped.length || e.isPTVisit || this.status != this.ailment.status);
+                || e.helped.length || e.isPTVisit || e.idExercise || e.danceMove.trim() || this.status != this.ailment.status);
         }
     },
     methods: {

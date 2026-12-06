@@ -37,6 +37,10 @@
                 <span class="block-title">What helped</span>
                 <span>{{ tagSummary('helped') || '–' }}</span>
             </div>
+            <div class="block">
+                <span class="block-title">Flared up by</span>
+                <span>{{ flaredBySummary || '–' }}</span>
+            </div>
             <div v-if="notes.length" class="block">
                 <span class="block-title">Notes</span>
                 <span v-for="entry in notes" :key="entry.id">{{ formatEntryDate(entry.dateTime) }}: {{ entry.note }}</span>
@@ -62,6 +66,7 @@
 
 <script>
 import { useAilmentStore } from '../../../../store/ailmentStore';
+import { useWorkoutStore } from '../../../../store/workoutStore';
 import { painEntries, formatEntryDate } from '../../../avatar/body/ailmentUtility';
 
 /* What to tell your physical therapist: one ailment since the last PT visit (or 2 weeks). Questions are kept per
@@ -70,7 +75,8 @@ export default {
     name: 'AilmentPTSummary',
     setup() {
         return {
-            ailmentStore: useAilmentStore()
+            ailmentStore: useAilmentStore(),
+            workoutStore: useWorkoutStore()
         };
     },
     data: function () {
@@ -84,6 +90,7 @@ export default {
     },
     created: function() {
         if (!this.ailmentStore.isLoaded) this.ailmentStore.fill();
+        if (!this.workoutStore.exercises.length) this.workoutStore.getExercises(true);
     },
     computed: {
         ailmentOptions() {
@@ -129,6 +136,16 @@ export default {
                 best: label(sorted[0]), worst: label(sorted[sorted.length - 1]),
             };
         },
+        /* Exercises and dance moves logged as flaring it up, most often first */
+        flaredBySummary() {
+            let total = this.entries.length;
+            let counts = {};
+            this.entries.forEach(e => {
+                let exercise = e.idExercise ? this.workoutStore.getExercise(e.idExercise)?.name : undefined;
+                [exercise, e.danceMove].filter(Boolean).forEach(x => counts[x] = (counts[x] || 0) + 1);
+            });
+            return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([x, n]) => `${x} (${n} of ${total})`).join(' · ');
+        },
         notes() {
             return this.entries.filter(x => x.note).slice().reverse();
         }
@@ -170,6 +187,7 @@ export default {
                 let text = this.tagSummary(field);
                 if (text) lines.push(`${label}: ${text}`);
             });
+            if (this.flaredBySummary) lines.push(`Flared up by: ${this.flaredBySummary}`);
             if (this.notes.length) lines.push('Notes:', ...this.notes.map(e => `- ${formatEntryDate(e.dateTime)}: ${e.note}`));
             if (this.questions.length) lines.push('Questions:', ...this.questions.map(q => `- ${q}`));
             await navigator.clipboard.writeText(lines.join('\n'));
