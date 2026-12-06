@@ -20,6 +20,7 @@
             <ExerciseHistory v-if="selectedView == 'exerciseHistory'" />
             <WorkoutSectionForm v-if="selectedView == 'workoutSectionForm'" />
             <FitnessGoals v-if="selectedView == 'fitnessGoals'" />
+            <AilmentPanel v-if="selectedView == 'ailment'" />
         </div>
     </div>
 </template>
@@ -44,12 +45,13 @@ import WorkoutExercise3 from './WorkoutExercise3.vue';
 import ExerciseHistory from './ExerciseHistory.vue';
 import FitnessGoals from './FitnessGoals.vue';
 import WorkoutSectionForm from './WorkoutSectionForm.vue';
+import AilmentPanel from '../ailment/AilmentPanel.vue';
 
 
 export default {
     name: 'WorkoutPanel',
     components: { WorkoutPanelHeader, WorkoutList, WorkoutForm, WorkoutActive, ActiveWorkout,
-        WorkoutDashboard, WorkoutPanelDashboard, WorkoutDashboardLite, ExerciseList, ExerciseList2, ExerciseForm, WorkoutExercise, WorkoutExercise2, WorkoutExercise3, ExerciseHistory, FitnessGoals, WorkoutSectionForm },
+        WorkoutDashboard, WorkoutPanelDashboard, WorkoutDashboardLite, ExerciseList, ExerciseList2, ExerciseForm, WorkoutExercise, WorkoutExercise2, WorkoutExercise3, ExerciseHistory, FitnessGoals, WorkoutSectionForm, AilmentPanel },
     props: {
         selectedDate: Date,
         showHead: {

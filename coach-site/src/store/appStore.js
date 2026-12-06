@@ -135,7 +135,7 @@ export const useAppStore = defineStore('app', {
                 panelQueue: [ ],
 
             },
-            /* Opened from the AvatarPanel's Body tab (no sidebar icon) */
+            /* Shown as the workout panel's 'ailment' view: opened from the workout dashboard or the AvatarPanel's Body tab */
             ailment: {
                 view: "detail", // detail | summary
                 ailmentID: undefined,
@@ -279,11 +279,13 @@ export const useAppStore = defineStore('app', {
                 this.isTabBarShown = false;
             }
         },
-        /* view: detail (needs ailmentID) | summary */
+        /* Shows an ailment (view: detail, needs ailmentID) or the PT summary (view: summary) in the workout panel.
+           The workout panel's back button returns to wherever it was */
         openAilmentPanel(view, ailmentID) {
             this.itemPanel.ailment.view = view;
             this.itemPanel.ailment.ailmentID = ailmentID;
-            this.setSelectedItemPanel("ailment");
+            this.setSelectedItemPanel("workout");
+            this.selectWorkoutView("ailment");
             this.navbar.active = "itemPanel";
         },
         setSelectedItemPanel(panel) {

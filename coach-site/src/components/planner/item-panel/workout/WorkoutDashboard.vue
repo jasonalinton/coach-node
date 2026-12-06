@@ -240,7 +240,7 @@
         </div>
 
         <!-- Muscles Section -->
-        <div class="section mb-4">
+        <div class="section mb-3">
             <div class="section-label">MUSCLES</div>
             <div class="muscle-pills">
                 <div class="muscle-pill" v-for="m in displayMuscles" :key="m.id">
@@ -257,12 +257,34 @@
             <div class="heatmap-link" @click="viewHeatMap">View Heat Map</div>
         </div>
 
+        <!-- Ailments Section (tracked in the AvatarPanel's Body tab) -->
+        <div class="section mb-4">
+            <div class="section-label">AILMENTS</div>
+            <div v-if="activeAilments.length" class="ailment-list">
+                <div class="ailment-card card-surface" v-for="ailment in activeAilments" :key="ailment.id"
+                     @click="openAilment(ailment)">
+                    <div class="ailment-badge" :style="{ 'background-color': painColor(latestPain(ailment)) }">{{ latestPain(ailment) ?? '–' }}</div>
+                    <div class="ailment-text">
+                        <div class="card-title ailment-name">{{ ailment.name }}</div>
+                        <div class="card-subtitle">{{ ailmentSubText(ailment) }}</div>
+                    </div>
+                    <span v-if="ailmentTrend(ailment)" class="ailment-trend" :style="{ color: ailmentTrend(ailment).color }">{{ ailmentTrend(ailment).text }}</span>
+                </div>
+            </div>
+            <div v-else class="card-surface ailment-empty card-subtitle">
+                Nothing tracked. Click the avatar in the Body tab to start.
+            </div>
+            <div v-if="ailmentStore.ailments.length" class="heatmap-link" @click="openPTSummary">PT Summary</div>
+        </div>
+
     </div>
 </template>
 
 <script>
 import { useWorkoutStore } from '@/store/workoutStore'
 import { useAppStore } from '@/store/appStore'
+import { useAilmentStore } from '@/store/ailmentStore'
+import { painColor, latestPain, painTrend, daysSince } from '../../../avatar/body/ailmentUtility'
 
 const GOAL_ICONS = {
     overload: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 14l4-4 3 3 7-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 6h3v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -276,7 +298,8 @@ export default {
     setup() {
         return {
             workoutStore: useWorkoutStore(),
-            appStore: useAppStore()
+            appStore: useAppStore(),
+            ailmentStore: useAilmentStore()
         };
     },
     data() {
@@ -308,6 +331,7 @@ export default {
     },
     created() {
         this.workoutStore.fill();
+        if (!this.ailmentStore.isLoaded) this.ailmentStore.fill();
     },
     mounted() {
         if (this.activeWorkout) this.startTimer();
@@ -316,6 +340,9 @@ export default {
         this.stopTimer();
     },
     computed: {
+        activeAilments() {
+            return this.ailmentStore.activeAilments;
+        },
         activeWorkout() {
             return this.workoutStore.getActiveWorkouts()?.[0] || null;
         },
@@ -396,6 +423,27 @@ export default {
         },
         viewHeatMap() {
             this.appStore.selectWorkoutView('workoutList');
+        },
+        painColor,
+        latestPain,
+        openAilment(ailment) {
+            this.appStore.openAilmentPanel('detail', ailment.id);
+        },
+        openPTSummary() {
+            this.appStore.openAilmentPanel('summary');
+        },
+        ailmentSubText(ailment) {
+            let parts = [];
+            if (ailment.detail) parts.push(ailment.detail);
+            if (ailment.startedAt) parts.push(`day ${daysSince(ailment.startedAt)}`);
+            return parts.join(' · ');
+        },
+        ailmentTrend(ailment) {
+            let trend = painTrend(ailment);
+            if (!trend) return undefined;
+            if (trend.to < trend.from) return { text: `↘ ${trend.from}→${trend.to}`, color: '#34C759' };
+            if (trend.to > trend.from) return { text: `↗ ${trend.from}→${trend.to}`, color: '#FF453A' };
+            return { text: `→ ${trend.to}`, color: 'var(--db-text-secondary)' };
         },
         muscleStatusColor(muscle) {
             const idx = this.displayMuscles.indexOf(muscle);
@@ -893,6 +941,52 @@ export default {
     transition: background-color 0.2s;
 }
 
+/* ── Ailments ───────────────────────────────────────────────── */
+.ailment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ailment-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+}
+.ailment-card:hover {
+    background-color: var(--db-surface-hover);
+}
+.ailment-badge {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 15px;
+    color: white;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 30px;
+    text-align: center;
+}
+.ailment-text {
+    flex: 1;
+    min-width: 0;
+}
+.ailment-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ailment-trend {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.ailment-empty {
+    padding: 12px 14px;
+    border-radius: 12px;
+}
 .heatmap-link {
     font-size: 15px;
     color: var(--db-accent);
