@@ -49,6 +49,9 @@ export default {
     padding: 0 18px;
     border-bottom: 1px solid rgba(220, 220, 220, .5);
 }
+.ailment-panel {
+    text-align: left;
+}
 .panel-body {
     padding: 14px 18px 24px;
 }

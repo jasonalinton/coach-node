@@ -31,6 +31,8 @@ export default {
     components: { TagChips, PainScale },
     props: {
         initial: Object,
+        /* { mapX, mapY, name, side } when the avatar is clicked while the form is open */
+        position: Object,
     },
     emits: ['saved', 'cancel'],
     setup() {
@@ -42,7 +44,10 @@ export default {
         let today = new Date();
         return {
             AILMENT,
-            surfaces: [{ value: false, text: "Front" }, { value: true, text: "Back" }],
+            surfaces: [
+                { value: false, text: "Front", description: "On the front of your body. Shown as a solid pin" },
+                { value: true, text: "Back", description: "On the back of your body (e.g. lower back, hamstring). Shown as a dashed ring at the same spot" }
+            ],
             ailment: {
                 id: 0, name: "", detail: "", side: undefined, isBack: false, type: undefined, howItHappened: "",
                 startedAt: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
@@ -55,6 +60,15 @@ export default {
     },
     mounted: function() {
         this.$refs.name.focus();
+    },
+    watch: {
+        position(position) {
+            if (!position) return;
+            this.ailment.mapX = position.mapX;
+            this.ailment.mapY = position.mapY;
+            if (!this.ailment.name.trim()) this.ailment.name = position.name;
+            if (!this.ailment.side) this.ailment.side = position.side;
+        }
     },
     computed: {
         canSave() {
@@ -79,6 +93,7 @@ export default {
 <style scoped>
 .ailment-form {
     gap: 10px;
+    text-align: left;
 }
 .title {
     font-size: 15px;

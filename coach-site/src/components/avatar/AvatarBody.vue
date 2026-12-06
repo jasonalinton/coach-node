@@ -15,6 +15,7 @@
             <div v-if="view == 'list'" class="legend d-flex align-items-center">
                 <span class="dot"></span>front <span class="dot back"></span>back
             </div>
+            <div v-else class="hint">{{ pins.length ? 'Click the avatar to move the pin' : 'Click the avatar to place a pin' }}</div>
         </div>
 
         <!-- List -->
@@ -45,7 +46,7 @@
             </div>
         </div>
 
-        <AilmentForm v-if="view == 'new'" :initial="draft" @saved="view = 'list'" @cancel="view = 'list'"/>
+        <AilmentForm v-if="view == 'new'" :initial="draft" :position="draftPosition" @saved="view = 'list'" @cancel="view = 'list'"/>
         <AilmentLogForm v-if="view == 'log' && selectedAilment" :key="selectedAilment.id" :ailment="selectedAilment"
                         @saved="view = 'list'" @cancel="view = 'list'" @openDetail="openDetail(selectedAilment)"/>
     </div>
@@ -73,6 +74,7 @@ export default {
         return {
             view: 'list', // list | new | log
             draft: undefined,
+            draftPosition: undefined, // { mapX, mapY, name, side } from clicking the avatar while adding
             selectedAilmentID: undefined,
             showResolved: false,
         }
@@ -95,8 +97,8 @@ export default {
         },
         pins() {
             if (this.view == 'new') {
-                return (this.draft?.mapX != undefined)
-                    ? [{ key: 'draft', x: this.draft.mapX, y: this.draft.mapY, isBack: false, draft: true, label: this.draft.name }]
+                return (this.draftPosition)
+                    ? [{ key: 'draft', x: this.draftPosition.mapX, y: this.draftPosition.mapY, isBack: false, draft: true }]
                     : [];
             }
             let ailments = this.view == 'log' ? [this.selectedAilment].filter(Boolean) : this.shownAilments;
@@ -120,10 +122,21 @@ export default {
             let y = round((e.clientY - rect.top) / rect.height);
             if (x < 0 || x > 1 || y < 0 || y > 1) return;
             let region = regionFromPoint(x, y);
-            this.openNew({ mapX: x, mapY: y, name: region.name, side: region.side });
+            let position = { mapX: x, mapY: y, name: region.name, side: region.side };
+            if (this.view == 'new') {
+                // Adding: move the new ailment's pin (the form keeps a name you've typed)
+                this.draftPosition = position;
+            } else if (this.view == 'log' && this.selectedAilment) {
+                // Logging: place or move this ailment's pin
+                let { entries, ...ailment } = this.selectedAilment;
+                this.ailmentStore.saveAilment({ ...ailment, mapX: x, mapY: y });
+            } else {
+                this.openNew(position);
+            }
         },
         openNew(initial) {
             this.draft = initial || {};
+            this.draftPosition = initial?.mapX != undefined ? initial : undefined;
             this.view = 'new';
         },
         openLog(ailment) {
@@ -173,8 +186,14 @@ function shortName(name) {
 
 <style scoped>
 .avatar-body {
-    padding-right: 14px;
+    padding: 0 14px 24px 0;
     gap: 10px;
+    text-align: left;
+}
+.hint {
+    font-size: 11px;
+    color: #6C757D;
+    margin-top: 4px;
 }
 .body-map {
     position: relative;

@@ -264,19 +264,59 @@ export let LOG_ITEMS = {
 }
 /* Body tab (AvatarBody) pain & ailment tracker. Saved as these strings on Ailment / AilmentEntry */
 export let AILMENT = {
-    TYPES: ["Pain", "Injury", "Sprain", "Strain", "Tightness", "Numbness", "Swelling"],
+    /* value is what's saved; description is the chip's tooltip */
+    TYPES: [
+        { value: "Pain", text: "Pain", description: "Hurts, but there's no specific injury you know of" },
+        { value: "Injury", text: "Injury", description: "Damage from a specific incident, like a fall or an impact (bruise, fracture, cut, tendon irritation)" },
+        { value: "Sprain", text: "Sprain", description: "Stretched or torn ligament, the tissue that connects bone to bone. Common name: rolled or twisted joint (e.g. rolled ankle)" },
+        { value: "Strain", text: "Strain", description: "Stretched or torn muscle or tendon. Common name: pulled muscle (e.g. pulled hamstring)" },
+        { value: "Tightness", text: "Tightness", description: "Stiff or restricted, less range of motion than usual. Common names: tight, knotted, a crick" },
+        { value: "Numbness", text: "Numbness", description: "Reduced feeling, tingling or pins and needles, often from an irritated nerve. Common names: pinched nerve, fell asleep" },
+        { value: "Swelling", text: "Swelling", description: "Puffy or enlarged from fluid build-up, often after an injury. Common name: inflammation" },
+        { value: "Weirdness", text: "Weirdness", description: "Something feels off or unusual, but it isn't pain and you can't name it yet. Track it to see if it turns into something" }
+    ],
     SIDES: [
-        { value: "left", text: "Left" },
-        { value: "right", text: "Right" },
-        { value: "both", text: "Both" }
+        { value: "left", text: "Left", description: "Your left side (the avatar faces you, so it's on the right of the picture)" },
+        { value: "right", text: "Right", description: "Your right side (on the left of the picture)" },
+        { value: "both", text: "Both", description: "Both sides, e.g. both knees or across the whole lower back" }
     ],
     STATUSES: [
-        { value: "worse", text: "Getting worse" },
-        { value: "same", text: "Same" },
-        { value: "improving", text: "Improving" },
-        { value: "resolved", text: "Resolved" }
+        { value: "worse", text: "Getting worse", description: "More pain or less movement than last time" },
+        { value: "same", text: "Same", description: "No real change since last time" },
+        { value: "improving", text: "Improving", description: "Less pain or more movement than last time" },
+        { value: "resolved", text: "Resolved", description: "Healed. Moves it to the resolved list and keeps its history" }
     ],
-    FEELS: ["Sharp", "Dull ache", "Burning", "Throbbing", "Stiff", "Tingling", "Weak"],
-    WORSE_WITH: ["Stairs", "Running", "Squats", "Sitting long", "Mornings", "Kneeling", "Lifting"],
-    HELPED: ["Ice", "Heat", "Rest", "PT exercises", "Stretching", "Massage", "Ibuprofen"]
+    FEELS: [
+        { value: "Sharp", text: "Sharp", description: "Sudden, stabbing or shooting pain, often with a certain movement. Common names: stabbing, shooting" },
+        { value: "Dull ache", text: "Dull ache", description: "Constant, low-level soreness. Common names: sore, achy" },
+        { value: "Burning", text: "Burning", description: "Hot or stinging feeling, sometimes from an irritated nerve" },
+        { value: "Throbbing", text: "Throbbing", description: "Pulsing pain that comes and goes with your heartbeat. Common name: pounding" },
+        { value: "Stiff", text: "Stiff", description: "Hard to move or bend, especially after resting. Common names: tight, locked up" },
+        { value: "Tingling", text: "Tingling", description: "Prickly or buzzing feeling, often from a nerve. Common name: pins and needles" },
+        { value: "Weak", text: "Weak", description: "Less strength than normal, or it gives out under load. Common name: giving way" },
+        { value: "Clicking", text: "Clicking", description: "A click, snap or catch when it moves, with or without pain. Common names: snapping, catching" },
+        { value: "Popping", text: "Popping", description: "A pop or crack from a joint. Common name: cracking" },
+        { value: "Pressure", text: "Pressure", description: "Full, tight or pushing feeling from the inside, not quite pain. Common name: fullness" },
+        { value: "Twitching", text: "Twitching", description: "Small muscle movements you're not making on purpose. Common names: spasm, eyelid-style twitch" },
+        { value: "Off", text: "Just off", description: "Feels different from normal but you can't describe it. Use the note to say how" }
+    ],
+    WORSE_WITH: [
+        { value: "Stairs", text: "Stairs", description: "Going up or down stairs (note which in the log if it matters)" },
+        { value: "Running", text: "Running", description: "Running or jogging, including the next day" },
+        { value: "Squats", text: "Squats", description: "Squatting or deep knee bends, lifting or getting up from a low seat" },
+        { value: "Sitting long", text: "Sitting long", description: "Sitting for a long time, like at a desk or driving" },
+        { value: "Mornings", text: "Mornings", description: "Worse right after waking up, before you've warmed up" },
+        { value: "Kneeling", text: "Kneeling", description: "Putting weight on your knees" },
+        { value: "Standing on toes", text: "Standing on toes", description: "Rising onto the balls of your feet, like relevé or a calf raise. Common names: relevé, demi-pointe, tiptoes" },
+        { value: "Lifting", text: "Lifting", description: "Picking things up or lifting weights" }
+    ],
+    HELPED: [
+        { value: "Ice", text: "Ice", description: "Cold pack or ice, usually 10-20 minutes. Common name: icing" },
+        { value: "Heat", text: "Heat", description: "Heating pad, hot shower or bath" },
+        { value: "Rest", text: "Rest", description: "Taking a break from the activity that aggravates it" },
+        { value: "PT exercises", text: "PT exercises", description: "The exercises your physical therapist gave you. Common name: rehab exercises" },
+        { value: "Stretching", text: "Stretching", description: "Stretching or mobility work" },
+        { value: "Massage", text: "Massage", description: "Massage, foam rolling or a massage gun" },
+        { value: "Ibuprofen", text: "Ibuprofen", description: "Anti-inflammatory pain reliever. Common names: Advil, Motrin (an NSAID)" }
+    ]
 };

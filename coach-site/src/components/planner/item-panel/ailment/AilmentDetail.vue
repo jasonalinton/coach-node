@@ -30,7 +30,10 @@
                 <span class="link" @click="isLogging = !isLogging">{{ isLogging ? 'Close' : '+ Log today' }}</span>
             </div>
             <AilmentLogForm v-if="isLogging" :ailment="ailment" @saved="isLogging = false" @cancel="isLogging = false"/>
-            <div v-for="entry in shownEntries" :key="entry.id" class="entry d-flex">
+            <template v-for="entry in shownEntries" :key="entry.id">
+            <AilmentLogForm v-if="editingEntryID == entry.id" class="entry-edit" :ailment="ailment" :editEntry="entry"
+                            @saved="editingEntryID = undefined" @cancel="editingEntryID = undefined"/>
+            <div v-else class="entry d-flex" title="Click to edit" @click="editingEntryID = entry.id">
                 <div class="badge" :style="{ 'background-color': painColor(entry.pain) }">{{ entry.pain ?? '–' }}</div>
                 <div class="d-flex flex-column flex-grow-1">
                     <div class="d-flex align-items-baseline gap-2">
@@ -40,8 +43,9 @@
                     <span v-if="entry.note" class="note">{{ entry.note }}</span>
                 </div>
                 <img class="icon-button delete" src="/icon/delete-lite.png" width="14" height="14" title="Delete entry"
-                     @click="deleteEntry(entry)"/>
+                     @click.stop="deleteEntry(entry)"/>
             </div>
+            </template>
             <span v-if="ailment.entries.length == 0" class="sub">No check-ins yet.</span>
             <span v-if="ailment.entries.length > shownCount" class="link" @click="showAll = true">Show all {{ ailment.entries.length }} entries</span>
         </template>
@@ -75,6 +79,7 @@ export default {
         return {
             isEditing: false,
             isLogging: false,
+            editingEntryID: undefined,
             showAll: false,
             shownCount: 5,
         }
@@ -138,6 +143,7 @@ export default {
         ailmentID() {
             this.isEditing = false;
             this.isLogging = false;
+            this.editingEntryID = undefined;
             this.showAll = false;
         }
     }
@@ -225,6 +231,14 @@ function topTag(tags) {
 .entry {
     gap: 10px;
     padding: 8px 0;
+    border-bottom: 1px solid #E3E8EE;
+    cursor: pointer;
+}
+.entry:hover {
+    background-color: #F8F9FA;
+}
+.entry-edit {
+    padding: 10px 0;
     border-bottom: 1px solid #E3E8EE;
 }
 .badge {

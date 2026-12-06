@@ -4,6 +4,7 @@
         <div class="chips d-flex flex-wrap">
             <span v-for="option in normalized" :key="option.value"
                   class="app-pill chip" :class="{ selected: isSelected(option.value) }"
+                  :title="option.description"
                   @click="toggle(option.value)">{{ option.text }}</span>
         </div>
     </div>
@@ -11,7 +12,7 @@
 
 <script>
 /* .app-pill chips. multiple: v-model is an array of values; otherwise a single value (tap again to clear).
-   options are strings or { value, text } */
+   options are strings or { value, text, description? } (description is shown as a tooltip) */
 export default {
     name: 'TagChips',
     props: {

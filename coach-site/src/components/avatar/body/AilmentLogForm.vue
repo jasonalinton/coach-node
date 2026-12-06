@@ -1,13 +1,17 @@
 <template>
     <div class="ailment-log-form d-flex flex-column">
-        <div class="header d-flex align-items-center">
+        <div v-if="!isEdit" class="header d-flex align-items-center">
             <img class="icon-button" src="/icon/previous.png" width="16" height="16" @click="$emit('cancel')"/>
             <div class="d-flex flex-column">
                 <span class="title" @click="$emit('openDetail', ailment.id)">{{ ailment.name }}</span>
                 <span class="sub">{{ lastLogged }}</span>
             </div>
         </div>
-        <PainScale v-model="entry.pain"/>
+        <div v-if="isEdit" class="d-flex flex-column">
+            <span class="label">When</span>
+            <input class="textbox date-picker" type="datetime-local" v-model="localDateTime"/>
+        </div>
+        <PainScale v-model="entry.pain" :label="isEdit ? 'Pain (0–10)' : undefined"/>
         <TagChips label="Feels like" :options="AILMENT.FEELS" v-model="entry.feels" multiple/>
         <TagChips label="Worse with" :options="AILMENT.WORSE_WITH" v-model="entry.worseWith" multiple/>
         <TagChips label="Helped" :options="AILMENT.HELPED" v-model="entry.helped" multiple/>
@@ -15,10 +19,10 @@
         <label class="pt-visit d-flex align-items-center gap-1">
             <input type="checkbox" v-model="entry.isPTVisit"/> PT visit (note what your therapist said)
         </label>
-        <TagChips label="Status" :options="AILMENT.STATUSES" v-model="status" required/>
+        <TagChips v-if="!isEdit" label="Status" :options="AILMENT.STATUSES" v-model="status" required/>
         <div class="d-flex justify-content-end gap-1">
             <button type="button" class="form-btn outline" @click="$emit('cancel')">Cancel</button>
-            <button type="button" class="form-btn primary" :disabled="!canSave" @click="save">Log</button>
+            <button type="button" class="form-btn primary" :disabled="!canSave" @click="save">{{ isEdit ? 'Save' : 'Log' }}</button>
         </div>
     </div>
 </template>
@@ -30,12 +34,15 @@ import { latestEntry, formatEntryDate } from './ailmentUtility';
 import TagChips from './TagChips.vue';
 import PainScale from './PainScale.vue';
 
-/* Today's check-in on an ailment */
+/* Today's check-in on an ailment, or edit an existing one (pass entry). Editing shows its date and time
+   instead of the ailment's status */
 export default {
     name: 'AilmentLogForm',
     components: { TagChips, PainScale },
     props: {
         ailment: Object,
+        /* An existing entry to edit */
+        editEntry: Object,
     },
     emits: ['saved', 'cancel', 'openDetail'],
     setup() {
@@ -46,12 +53,19 @@ export default {
     data: function () {
         return {
             AILMENT,
-            entry: { id: 0, idAilment: this.ailment.id, pain: undefined, feels: [], worseWith: [], helped: [], note: "", isPTVisit: false },
+            entry: this.editEntry
+                ? { ...this.editEntry, feels: [...this.editEntry.feels], worseWith: [...this.editEntry.worseWith],
+                    helped: [...this.editEntry.helped], note: this.editEntry.note || "" }
+                : { id: 0, idAilment: this.ailment.id, pain: undefined, feels: [], worseWith: [], helped: [], note: "", isPTVisit: false },
+            localDateTime: this.editEntry ? toLocalInput(new Date(this.editEntry.dateTime)) : undefined,
             status: this.ailment.status,
             isSaving: false,
         }
     },
     computed: {
+        isEdit() {
+            return !!this.editEntry;
+        },
         lastLogged() {
             let last = latestEntry(this.ailment);
             if (!last) return "Not logged yet";
@@ -59,6 +73,7 @@ export default {
         },
         canSave() {
             let e = this.entry;
+            if (this.isEdit) return !this.isSaving && !!this.localDateTime;
             return !this.isSaving && (e.pain != undefined || e.note.trim() || e.feels.length || e.worseWith.length
                 || e.helped.length || e.isPTVisit || this.status != this.ailment.status);
         }
@@ -66,17 +81,26 @@ export default {
     methods: {
         async save() {
             this.isSaving = true;
-            let saved = await this.ailmentStore.saveEntry({ ...this.entry, dateTime: new Date() }, this.status);
+            let saved = this.isEdit
+                ? await this.ailmentStore.saveEntry({ ...this.entry, dateTime: new Date(this.localDateTime) })
+                : await this.ailmentStore.saveEntry({ ...this.entry, dateTime: new Date() }, this.status);
             this.isSaving = false;
             if (saved) this.$emit('saved', saved);
         }
     },
+}
+
+/* Date -> "YYYY-MM-DDTHH:mm" in local time, for a datetime-local input */
+function toLocalInput(date) {
+    let pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 </script>
 
 <style scoped>
 .ailment-log-form {
     gap: 10px;
+    text-align: left;
 }
 .header {
     gap: 6px;
@@ -91,6 +115,17 @@ export default {
 }
 .title:hover {
     text-decoration: underline;
+}
+.label {
+    font-size: 11px;
+    font-weight: 500;
+    color: #6C757D;
+    margin-bottom: 4px;
+}
+.textbox {
+    border: 1px solid rgba(0, 0, 0, .12) !important;
+    border-radius: 4px;
+    padding: 0 8px;
 }
 .sub, .pt-visit {
     font-size: 11px;
