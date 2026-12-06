@@ -135,6 +135,11 @@ export const useAppStore = defineStore('app', {
                 panelQueue: [ ],
 
             },
+            /* Opened from the AvatarPanel's Body tab (no sidebar icon) */
+            ailment: {
+                view: "detail", // detail | summary
+                ailmentID: undefined,
+            },
         },
         nav: {
             selectedPage: localStorage.getItem(`selected-page`) || "planner",
@@ -273,6 +278,13 @@ export const useAppStore = defineStore('app', {
             if (panel == "workout") {
                 this.isTabBarShown = false;
             }
+        },
+        /* view: detail (needs ailmentID) | summary */
+        openAilmentPanel(view, ailmentID) {
+            this.itemPanel.ailment.view = view;
+            this.itemPanel.ailment.ailmentID = ailmentID;
+            this.setSelectedItemPanel("ailment");
+            this.navbar.active = "itemPanel";
         },
         setSelectedItemPanel(panel) {
             this.itemPanel.selected = panel;

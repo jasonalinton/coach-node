@@ -1,0 +1,264 @@
+<template>
+    <div v-if="ailment" class="ailment-detail d-flex flex-column">
+        <AilmentForm v-if="isEditing" :initial="ailment" @saved="isEditing = false" @cancel="isEditing = false"/>
+        <template v-else>
+            <div class="header d-flex flex-column">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="title">{{ ailment.name }}</span>
+                    <span class="status" :class="ailment.status">{{ statusText }}</span>
+                    <span class="flex-grow-1"></span>
+                    <span class="link" @click="isEditing = true">Edit</span>
+                    <span class="link danger" @click="deleteAilment">Delete</span>
+                </div>
+                <span class="sub">{{ subText }}</span>
+                <span v-if="ailment.howItHappened" class="how">How it happened: {{ ailment.howItHappened }}</span>
+            </div>
+
+            <div v-if="stats" class="stats d-flex">
+                <div class="stat"><span class="big" :style="{ color: stats.trendColor }">{{ stats.firstAvg }} → {{ stats.lastAvg }}</span><span class="small">1st week → last 7 days</span></div>
+                <div class="stat"><span class="big">{{ stats.flareUps }}</span><span class="small">flare-ups</span></div>
+                <div class="stat"><span class="big">{{ stats.topTrigger || '–' }}</span><span class="small">top trigger</span></div>
+            </div>
+
+            <template v-if="painCount > 0">
+                <span class="section">Pain over time</span>
+                <PainChart :entries="ailment.entries"/>
+            </template>
+
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="section">Log</span>
+                <span class="link" @click="isLogging = !isLogging">{{ isLogging ? 'Close' : '+ Log today' }}</span>
+            </div>
+            <AilmentLogForm v-if="isLogging" :ailment="ailment" @saved="isLogging = false" @cancel="isLogging = false"/>
+            <div v-for="entry in shownEntries" :key="entry.id" class="entry d-flex">
+                <div class="badge" :style="{ 'background-color': painColor(entry.pain) }">{{ entry.pain ?? '–' }}</div>
+                <div class="d-flex flex-column flex-grow-1">
+                    <div class="d-flex align-items-baseline gap-2">
+                        <span class="date">{{ formatEntryDate(entry.dateTime) }}{{ entry.isPTVisit ? ' · PT visit' : '' }}</span>
+                        <span class="tags">{{ tagText(entry) }}</span>
+                    </div>
+                    <span v-if="entry.note" class="note">{{ entry.note }}</span>
+                </div>
+                <img class="icon-button delete" src="/icon/delete-lite.png" width="14" height="14" title="Delete entry"
+                     @click="deleteEntry(entry)"/>
+            </div>
+            <span v-if="ailment.entries.length == 0" class="sub">No check-ins yet.</span>
+            <span v-if="ailment.entries.length > shownCount" class="link" @click="showAll = true">Show all {{ ailment.entries.length }} entries</span>
+        </template>
+    </div>
+    <div v-else class="sub">That ailment no longer exists.</div>
+</template>
+
+<script>
+import { useAilmentStore } from '../../../../store/ailmentStore';
+import { useAppStore } from '../../../../store/appStore';
+import { AILMENT } from '../../../../model/constants';
+import { painColor, painEntries, daysSince, formatEntryDate } from '../../../avatar/body/ailmentUtility';
+import AilmentForm from '../../../avatar/body/AilmentForm.vue';
+import AilmentLogForm from '../../../avatar/body/AilmentLogForm.vue';
+import PainChart from './PainChart.vue';
+
+/* One ailment: what happened, how pain has changed, and every check-in (newest first) */
+export default {
+    name: 'AilmentDetail',
+    components: { AilmentForm, AilmentLogForm, PainChart },
+    props: {
+        ailmentID: Number,
+    },
+    setup() {
+        return {
+            ailmentStore: useAilmentStore(),
+            appStore: useAppStore()
+        };
+    },
+    data: function () {
+        return {
+            isEditing: false,
+            isLogging: false,
+            showAll: false,
+            shownCount: 5,
+        }
+    },
+    computed: {
+        ailment() {
+            return this.ailmentStore.getAilment(this.ailmentID);
+        },
+        statusText() {
+            return AILMENT.STATUSES.find(x => x.value == this.ailment.status)?.text;
+        },
+        subText() {
+            let a = this.ailment;
+            let parts = [a.detail, a.type, a.side ? AILMENT.SIDES.find(x => x.value == a.side)?.text : undefined, a.isBack ? 'back' : 'front'];
+            if (a.startedAt) parts.push(`started ${a.startedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} (day ${daysSince(a.startedAt)})`);
+            if (a.resolvedAt) parts.push(`resolved ${a.resolvedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
+            return parts.filter(Boolean).join(' · ');
+        },
+        painCount() {
+            return painEntries(this.ailment).length;
+        },
+        shownEntries() {
+            let entries = [...this.ailment.entries].reverse();
+            return this.showAll ? entries : entries.slice(0, this.shownCount);
+        },
+        stats() {
+            let entries = painEntries(this.ailment);
+            if (entries.length < 2) return undefined;
+            let first = new Date(entries[0].dateTime).getTime();
+            let last = new Date(entries[entries.length - 1].dateTime).getTime();
+            let week = 7 * 24 * 3600e3;
+            let firstAvg = average(entries.filter(x => new Date(x.dateTime).getTime() < first + week).map(x => x.pain));
+            let lastAvg = average(entries.filter(x => new Date(x.dateTime).getTime() > last - week).map(x => x.pain));
+            // A flare-up: pain up 2 or more since the check-in before
+            let flareUps = entries.filter((x, i) => i > 0 && x.pain - entries[i - 1].pain >= 2).length;
+            return {
+                firstAvg, lastAvg, flareUps,
+                trendColor: lastAvg < firstAvg ? '#2F8F5B' : lastAvg > firstAvg ? '#E5484D' : '#212529',
+                topTrigger: topTag(this.ailment.entries.flatMap(x => x.worseWith)),
+            };
+        }
+    },
+    methods: {
+        painColor,
+        formatEntryDate,
+        tagText(entry) {
+            let parts = [...entry.feels];
+            if (entry.worseWith.length) parts.push(`worse: ${entry.worseWith.join(', ').toLowerCase()}`);
+            if (entry.helped.length) parts.push(`helped: ${entry.helped.join(', ').toLowerCase()}`);
+            return parts.join(' · ');
+        },
+        deleteEntry(entry) {
+            if (confirm('Delete this check-in?')) this.ailmentStore.deleteEntry(entry.id);
+        },
+        async deleteAilment() {
+            if (!confirm(`Delete ${this.ailment.name} and all its check-ins? Mark it Resolved instead to keep its history.`)) return;
+            if (await this.ailmentStore.deleteAilment(this.ailment.id)) this.appStore.openAilmentPanel('summary');
+        }
+    },
+    watch: {
+        ailmentID() {
+            this.isEditing = false;
+            this.isLogging = false;
+            this.showAll = false;
+        }
+    }
+}
+
+function average(values) {
+    return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length * 10) / 10 : '–';
+}
+
+function topTag(tags) {
+    let counts = {};
+    tags.forEach(t => counts[t] = (counts[t] || 0) + 1);
+    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+</script>
+
+<style scoped>
+.ailment-detail {
+    gap: 14px;
+}
+.title {
+    font-size: 20px;
+    font-weight: 600;
+}
+.status {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background-color: #F1F3F5;
+    color: #495057;
+}
+.status.improving, .status.resolved {
+    background-color: #E3F5EA;
+    color: #2F8F5B;
+}
+.status.worse {
+    background-color: #FDECEC;
+    color: #C93C40;
+}
+.sub {
+    font-size: 12px;
+    color: #6C757D;
+}
+.how {
+    font-size: 12px;
+    color: #495057;
+}
+.link {
+    font-size: 12px;
+    font-weight: 500;
+    color: #3B99FC;
+    cursor: pointer;
+}
+.link.danger {
+    color: #DC3545;
+}
+.stats {
+    gap: 6px;
+}
+.stat {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background-color: #F8F9FA;
+}
+.stat .big {
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.stat .small {
+    font-size: 11px;
+    color: #6C757D;
+}
+.section {
+    font-size: 13px;
+    font-weight: 600;
+}
+.entry {
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid #E3E8EE;
+}
+.badge {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 24px;
+    text-align: center;
+    padding: 0;
+}
+.date {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.tags {
+    font-size: 11px;
+    color: #6C757D;
+}
+.note {
+    font-size: 12px;
+    color: #495057;
+    white-space: pre-wrap;
+}
+.delete {
+    visibility: hidden;
+    cursor: pointer;
+    margin-top: 4px;
+}
+.entry:hover .delete {
+    visibility: visible;
+}
+</style>

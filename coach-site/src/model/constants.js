@@ -262,3 +262,21 @@ export let LOG_ITEMS = {
     PHYSICAL_SLEEPINESS: 12,
 
 }
+/* Body tab (AvatarBody) pain & ailment tracker. Saved as these strings on Ailment / AilmentEntry */
+export let AILMENT = {
+    TYPES: ["Pain", "Injury", "Sprain", "Strain", "Tightness", "Numbness", "Swelling"],
+    SIDES: [
+        { value: "left", text: "Left" },
+        { value: "right", text: "Right" },
+        { value: "both", text: "Both" }
+    ],
+    STATUSES: [
+        { value: "worse", text: "Getting worse" },
+        { value: "same", text: "Same" },
+        { value: "improving", text: "Improving" },
+        { value: "resolved", text: "Resolved" }
+    ],
+    FEELS: ["Sharp", "Dull ache", "Burning", "Throbbing", "Stiff", "Tingling", "Weak"],
+    WORSE_WITH: ["Stairs", "Running", "Squats", "Sitting long", "Mornings", "Kneeling", "Lifting"],
+    HELPED: ["Ice", "Heat", "Rest", "PT exercises", "Stretching", "Massage", "Ibuprofen"]
+};

@@ -78,6 +78,7 @@
             <InventoryPanel v-show="selectedPanel == 'inventory'" class="item-panel"/>
             <NutritionPanel v-show="selectedPanel == 'nutrition'" class="item-panel"/>
             <WorkoutPanel v-show="selectedPanel == 'workout'" class="item-panel"/>
+            <AilmentPanel v-if="selectedPanel == 'ailment'" class="item-panel"/>
         </div>
     </div>
 </template>
@@ -95,11 +96,12 @@ import EventPanel from './event/EventPanel.vue'
 import InventoryPanel from './inventory/InventoryPanel.vue'
 import NutritionPanel from './nutrition/NutritionPanel.vue'
 import WorkoutPanel from './workout/WorkoutPanel.vue'
+import AilmentPanel from './ailment/AilmentPanel.vue'
 
 export default {
     name: 'ItemPanel',
     components: { DashboardPanel, BriefingPanel, MetricPanel, GoalPanel, TodoPanel, RoutinePanel, TaskRoutinePanel, 
-        EventPanel, InventoryPanel, NutritionPanel, WorkoutPanel },
+        EventPanel, InventoryPanel, NutritionPanel, WorkoutPanel, AilmentPanel },
     data: function() {
         return {
             appStore: undefined,
