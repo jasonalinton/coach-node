@@ -14,6 +14,35 @@
                 <span v-if="ailment.howItHappened" class="how">How it happened: {{ ailment.howItHappened }}</span>
             </div>
 
+            <!-- Related ailments -->
+            <template v-if="ailment.links.length || otherAilments.length">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="section">Related</span>
+                    <span v-if="otherAilments.length" class="link" @click="toggleLinking">{{ isLinking ? 'Close' : '+ Link' }}</span>
+                </div>
+                <div v-if="isLinking" class="link-form d-flex flex-column">
+                    <TagChips :options="AILMENT.LINK_TYPES" v-model="newLink.type" required/>
+                    <select class="textbox select" v-model="newLink.idLinkedAilment">
+                        <option :value="undefined" disabled>Pick an ailment</option>
+                        <option v-for="other in otherAilments" :key="other.id" :value="other.id">
+                            {{ other.name }}{{ other.status == 'resolved' ? ' (resolved)' : '' }}
+                        </option>
+                    </select>
+                    <div class="d-flex justify-content-end gap-1">
+                        <button type="button" class="form-btn outline" @click="isLinking = false">Cancel</button>
+                        <button type="button" class="form-btn primary" :disabled="!newLink.idLinkedAilment" @click="saveLink">Link</button>
+                    </div>
+                </div>
+                <div v-for="link in ailment.links" :key="link.id" class="related d-flex align-items-center">
+                    <span class="related-label">{{ linkLabel(link) }}</span>
+                    <span class="link related-name" @click="appStore.openAilmentPanel('detail', link.linkedAilmentID)">{{ linkedName(link) }}</span>
+                    <span class="flex-grow-1"></span>
+                    <img class="icon-button delete" src="/icon/delete-lite.png" width="14" height="14" title="Remove link"
+                         @click="removeLink(link)"/>
+                </div>
+                <span v-if="!ailment.links.length && !isLinking" class="sub">Not linked to other ailments.</span>
+            </template>
+
             <div v-if="stats" class="stats d-flex">
                 <div class="stat"><span class="big" :style="{ color: stats.trendColor }">{{ stats.firstAvg }} → {{ stats.lastAvg }}</span><span class="small">1st week → last 7 days</span></div>
                 <div class="stat"><span class="big">{{ stats.flareUps }}</span><span class="small">flare-ups</span></div>
@@ -27,9 +56,15 @@
 
             <div class="d-flex justify-content-between align-items-center">
                 <span class="section">Log</span>
-                <span class="link" @click="isLogging = !isLogging">{{ isLogging ? 'Close' : '+ Log today' }}</span>
+                <div class="d-flex gap-3">
+                    <span class="link" title="A time this spot felt off before the ailment started"
+                          @click="isAddingEarlier = !isAddingEarlier; isLogging = false">{{ isAddingEarlier ? 'Close' : '+ Earlier time' }}</span>
+                    <span class="link" @click="isLogging = !isLogging; isAddingEarlier = false">{{ isLogging ? 'Close' : '+ Log today' }}</span>
+                </div>
             </div>
             <AilmentLogForm v-if="isLogging" :ailment="ailment" @saved="isLogging = false" @cancel="isLogging = false"/>
+            <AilmentLogForm v-if="isAddingEarlier" class="entry-edit" :ailment="ailment" earlier
+                            @saved="isAddingEarlier = false" @cancel="isAddingEarlier = false"/>
             <template v-for="entry in shownEntries" :key="entry.id">
             <AilmentLogForm v-if="editingEntryID == entry.id" class="entry-edit" :ailment="ailment" :editEntry="entry"
                             @saved="editingEntryID = undefined" @cancel="editingEntryID = undefined"/>
@@ -38,6 +73,7 @@
                 <div class="d-flex flex-column flex-grow-1">
                     <div class="d-flex align-items-baseline gap-2">
                         <span class="date">{{ formatEntryDate(entry.dateTime) }}{{ entry.isPTVisit ? ' · PT visit' : '' }}</span>
+                        <span v-if="entry.idIteration" class="earlier-tag" title="A time this spot felt off before the ailment started">Earlier</span>
                         <span class="tags">{{ tagText(entry) }}</span>
                     </div>
                     <span v-if="entry.note" class="note">{{ entry.note }}</span>
@@ -60,12 +96,13 @@ import { AILMENT } from '../../../../model/constants';
 import { painColor, painEntries, daysSince, formatEntryDate } from '../../../avatar/body/ailmentUtility';
 import AilmentForm from '../../../avatar/body/AilmentForm.vue';
 import AilmentLogForm from '../../../avatar/body/AilmentLogForm.vue';
+import TagChips from '../../../avatar/body/TagChips.vue';
 import PainChart from './PainChart.vue';
 
 /* One ailment: what happened, how pain has changed, and every check-in (newest first) */
 export default {
     name: 'AilmentDetail',
-    components: { AilmentForm, AilmentLogForm, PainChart },
+    components: { AilmentForm, AilmentLogForm, PainChart, TagChips },
     props: {
         ailmentID: Number,
     },
@@ -78,7 +115,11 @@ export default {
     data: function () {
         return {
             isEditing: false,
+            AILMENT,
             isLogging: false,
+            isAddingEarlier: false,
+            isLinking: false,
+            newLink: { type: 'continues', idLinkedAilment: undefined },
             editingEntryID: undefined,
             showAll: false,
             shownCount: 5,
@@ -98,6 +139,10 @@ export default {
             if (a.resolvedAt) parts.push(`resolved ${a.resolvedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
             return parts.filter(Boolean).join(' · ');
         },
+        otherAilments() {
+            let linked = this.ailment.links.map(x => x.linkedAilmentID);
+            return this.ailmentStore.ailments.filter(x => x.id != this.ailment.id && !linked.includes(x.id));
+        },
         painCount() {
             return painEntries(this.ailment).length;
         },
@@ -106,7 +151,8 @@ export default {
             return this.showAll ? entries : entries.slice(0, this.shownCount);
         },
         stats() {
-            let entries = painEntries(this.ailment);
+            // Earlier times (before the ailment started) don't count toward how it's changed
+            let entries = painEntries(this.ailment).filter(x => !x.idIteration);
             if (entries.length < 2) return undefined;
             let first = new Date(entries[0].dateTime).getTime();
             let last = new Date(entries[entries.length - 1].dateTime).getTime();
@@ -131,6 +177,24 @@ export default {
             if (entry.helped.length) parts.push(`helped: ${entry.helped.join(', ').toLowerCase()}`);
             return parts.join(' · ');
         },
+        linkLabel(link) {
+            if (link.type == 'connected') return 'Possibly connected to';
+            return link.direction == 'from' ? 'Continues from' : 'Continued as';
+        },
+        linkedName(link) {
+            let other = this.ailmentStore.getAilment(link.linkedAilmentID);
+            return other ? `${other.name}${other.status == 'resolved' ? ' (resolved)' : ''}` : 'Unknown';
+        },
+        toggleLinking() {
+            this.isLinking = !this.isLinking;
+            this.newLink = { type: 'continues', idLinkedAilment: undefined };
+        },
+        async saveLink() {
+            if (await this.ailmentStore.saveLink(this.ailment.id, this.newLink.idLinkedAilment, this.newLink.type)) this.isLinking = false;
+        },
+        removeLink(link) {
+            if (confirm(`Remove the link to ${this.linkedName(link)}?`)) this.ailmentStore.deleteLink(link.id);
+        },
         deleteEntry(entry) {
             if (confirm('Delete this check-in?')) this.ailmentStore.deleteEntry(entry.id);
         },
@@ -143,6 +207,8 @@ export default {
         ailmentID() {
             this.isEditing = false;
             this.isLogging = false;
+            this.isAddingEarlier = false;
+            this.isLinking = false;
             this.editingEntryID = undefined;
             this.showAll = false;
         }
@@ -266,6 +332,38 @@ function topTag(tags) {
     font-size: 12px;
     color: #495057;
     white-space: pre-wrap;
+}
+.earlier-tag {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background-color: #F1F3F5;
+    color: #6C757D;
+}
+.link-form {
+    gap: 8px;
+    padding: 10px;
+    border-radius: 6px;
+    background-color: #F8F9FA;
+}
+.link-form .select {
+    border: 1px solid rgba(0, 0, 0, .12) !important;
+    border-radius: 4px;
+    padding: 0 6px;
+}
+.related {
+    gap: 6px;
+    font-size: 13px;
+}
+.related-label {
+    color: #6C757D;
+}
+.related-name {
+    font-size: 13px;
+}
+.related:hover .delete {
+    visibility: visible;
 }
 .delete {
     visibility: hidden;

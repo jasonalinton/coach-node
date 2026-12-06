@@ -9,9 +9,11 @@
             <text :x="x(visit.dateTime) + 3" y="12" class="pt">PT</text>
         </g>
         <path v-if="points.length > 1" :d="path" fill="none" stroke="#212529" stroke-opacity=".55" stroke-width="1.5" stroke-linejoin="round"/>
+        <!-- Earlier times (before the ailment started) are hollow -->
         <circle v-for="p in points" :key="p.id" :cx="x(p.dateTime)" :cy="y(p.pain)" r="3.5"
-                :fill="painColor(p.pain)" stroke="white" stroke-width="1">
-            <title>{{ new Date(p.dateTime).toLocaleString() }} · {{ p.pain }}</title>
+                :fill="p.idIteration ? 'white' : painColor(p.pain)" :stroke="p.idIteration ? painColor(p.pain) : 'white'"
+                :stroke-width="p.idIteration ? 1.5 : 1">
+            <title>{{ new Date(p.dateTime).toLocaleString() }} · {{ p.pain }}{{ p.idIteration ? ' · earlier time' : '' }}</title>
         </circle>
         <text v-for="(tick, i) in ticks" :key="`t${i}`" :x="tick.x" :y="height - 4" class="axis"
               :text-anchor="i == 0 ? 'start' : i == ticks.length - 1 ? 'end' : 'middle'">{{ tick.label }}</text>

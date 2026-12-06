@@ -1,13 +1,15 @@
 <template>
     <div class="ailment-log-form d-flex flex-column">
-        <div v-if="!isEdit" class="header d-flex align-items-center">
+        <div v-if="!isEdit && !earlier" class="header d-flex align-items-center">
             <img class="icon-button" src="/icon/previous.png" width="16" height="16" @click="$emit('cancel')"/>
             <div class="d-flex flex-column">
                 <span class="title" @click="$emit('openDetail', ailment.id)">{{ ailment.name }}</span>
                 <span class="sub">{{ lastLogged }}</span>
             </div>
         </div>
-        <div v-if="isEdit" class="d-flex flex-column">
+        <span v-if="earlier" class="title">Earlier time</span>
+        <span v-if="earlier" class="sub">A time this spot felt off before {{ ailment.name.toLowerCase() }} started. It's added to its todo as a completed task on that day.</span>
+        <div v-if="isEdit || earlier" class="d-flex flex-column">
             <span class="label">When</span>
             <input class="textbox date-picker" type="datetime-local" v-model="localDateTime"/>
         </div>
@@ -19,10 +21,10 @@
         <label class="pt-visit d-flex align-items-center gap-1">
             <input type="checkbox" v-model="entry.isPTVisit"/> PT visit (note what your therapist said)
         </label>
-        <TagChips v-if="!isEdit" label="Status" :options="AILMENT.STATUSES" v-model="status" required/>
+        <TagChips v-if="!isEdit && !earlier" label="Status" :options="AILMENT.STATUSES" v-model="status" required/>
         <div class="d-flex justify-content-end gap-1">
             <button type="button" class="form-btn outline" @click="$emit('cancel')">Cancel</button>
-            <button type="button" class="form-btn primary" :disabled="!canSave" @click="save">{{ isEdit ? 'Save' : 'Log' }}</button>
+            <button type="button" class="form-btn primary" :disabled="!canSave" @click="save">{{ isEdit ? 'Save' : earlier ? 'Add' : 'Log' }}</button>
         </div>
     </div>
 </template>
@@ -34,8 +36,8 @@ import { latestEntry, formatEntryDate } from './ailmentUtility';
 import TagChips from './TagChips.vue';
 import PainScale from './PainScale.vue';
 
-/* Today's check-in on an ailment, or edit an existing one (pass entry). Editing shows its date and time
-   instead of the ailment's status */
+/* Today's check-in on an ailment, or edit an existing one (pass editEntry), or add an earlier time the spot
+   felt off (earlier). Editing and earlier show a date and time instead of the ailment's status */
 export default {
     name: 'AilmentLogForm',
     components: { TagChips, PainScale },
@@ -43,6 +45,8 @@ export default {
         ailment: Object,
         /* An existing entry to edit */
         editEntry: Object,
+        /* A new entry for a time before the ailment started */
+        earlier: Boolean,
     },
     emits: ['saved', 'cancel', 'openDetail'],
     setup() {
@@ -57,7 +61,8 @@ export default {
                 ? { ...this.editEntry, feels: [...this.editEntry.feels], worseWith: [...this.editEntry.worseWith],
                     helped: [...this.editEntry.helped], note: this.editEntry.note || "" }
                 : { id: 0, idAilment: this.ailment.id, pain: undefined, feels: [], worseWith: [], helped: [], note: "", isPTVisit: false },
-            localDateTime: this.editEntry ? toLocalInput(new Date(this.editEntry.dateTime)) : undefined,
+            localDateTime: this.editEntry ? toLocalInput(new Date(this.editEntry.dateTime))
+                : this.earlier ? toLocalInput(earlierDefault(this.ailment)) : undefined,
             status: this.ailment.status,
             isSaving: false,
         }
@@ -73,7 +78,7 @@ export default {
         },
         canSave() {
             let e = this.entry;
-            if (this.isEdit) return !this.isSaving && !!this.localDateTime;
+            if (this.isEdit || this.earlier) return !this.isSaving && !!this.localDateTime;
             return !this.isSaving && (e.pain != undefined || e.note.trim() || e.feels.length || e.worseWith.length
                 || e.helped.length || e.isPTVisit || this.status != this.ailment.status);
         }
@@ -83,11 +88,21 @@ export default {
             this.isSaving = true;
             let saved = this.isEdit
                 ? await this.ailmentStore.saveEntry({ ...this.entry, dateTime: new Date(this.localDateTime) })
-                : await this.ailmentStore.saveEntry({ ...this.entry, dateTime: new Date() }, this.status);
+                : this.earlier
+                    ? await this.ailmentStore.saveEntry({ ...this.entry, dateTime: new Date(this.localDateTime) }, undefined, true)
+                    : await this.ailmentStore.saveEntry({ ...this.entry, dateTime: new Date() }, this.status);
             this.isSaving = false;
             if (saved) this.$emit('saved', saved);
         }
     },
+}
+
+/* Noon the day before the ailment started (or yesterday) */
+function earlierDefault(ailment) {
+    let date = ailment.startedAt ? ailment.startedAt.toDate() : new Date();
+    date.setDate(date.getDate() - 1);
+    date.setHours(12, 0, 0, 0);
+    return date;
 }
 
 /* Date -> "YYYY-MM-DDTHH:mm" in local time, for a datetime-local input */

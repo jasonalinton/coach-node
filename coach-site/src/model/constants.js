@@ -280,6 +280,11 @@ export let AILMENT = {
         { value: "right", text: "Right", description: "Your right side (on the left of the picture)" },
         { value: "both", text: "Both", description: "Both sides, e.g. both knees or across the whole lower back" }
     ],
+    /* A link between two ailments, from the ailment you're linking from */
+    LINK_TYPES: [
+        { value: "continues", text: "Continues from", description: "This ailment is an earlier one that turned into this, e.g. a weirdness that became a strain" },
+        { value: "connected", text: "Possibly connected", description: "You suspect they're related, e.g. a knee and hip on the same side" }
+    ],
     STATUSES: [
         { value: "worse", text: "Getting worse", description: "More pain or less movement than last time" },
         { value: "same", text: "Same", description: "No real change since last time" },

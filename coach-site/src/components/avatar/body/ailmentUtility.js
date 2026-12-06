@@ -27,7 +27,8 @@ export function latestPain(ailment) {
 /* Latest pain against the last one logged at least `days` days before it (or the first one).
    Returns { from, to } or undefined when there aren't two values to compare */
 export function painTrend(ailment, days = 14) {
-    let entries = painEntries(ailment);
+    // Earlier times (before the ailment started) don't count toward how it's changed
+    let entries = painEntries(ailment).filter(x => !x.idIteration);
     if (entries.length < 2) return undefined;
     let last = entries[entries.length - 1];
     let cutoff = new Date(last.dateTime).getTime() - days * 24 * 60 * 60 * 1000;

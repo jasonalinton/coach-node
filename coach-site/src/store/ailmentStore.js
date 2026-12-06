@@ -38,10 +38,26 @@ export const useAilmentStore = defineStore('ailment', {
                     return response?.status?.success;
                 });
         },
-        /* status is optional: also sets the ailment's status */
-        saveEntry(entry, status) {
-            return postEndpoint("Ailment", "SaveAilmentEntry", { entry, status })
+        /* status is optional: also sets the ailment's status. isEarlierTime: a new entry for a time the spot felt off
+           before the ailment (the server adds a completed iteration on the ailment's todo for it) */
+        saveEntry(entry, status, isEarlierTime = false) {
+            return postEndpoint("Ailment", "SaveAilmentEntry", { entry, status, isEarlierTime })
                 .then(response => this.onAilment(response));
+        },
+        /* type: continues (idAilment continues from idLinkedAilment) | connected. Both ailments change, so the server
+           returns them all */
+        saveLink(idAilment, idLinkedAilment, type) {
+            return postEndpoint("Ailment", "SaveAilmentLink", { idAilment, idLinkedAilment, type })
+                .then(response => this.onAilments(response));
+        },
+        deleteLink(id) {
+            return postEndpoint("Ailment", "DeleteAilmentLink", { id })
+                .then(response => this.onAilments(response));
+        },
+        onAilments(response) {
+            if (!response?.status?.success) return false;
+            this.ailments = response.result;
+            return true;
         },
         deleteEntry(id) {
             return postEndpoint("Ailment", "DeleteAilmentEntry", { id })
