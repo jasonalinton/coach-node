@@ -107,6 +107,8 @@ export default {
     },
     created: function() {
         this.appStore = useAppStore();
+        // The ailment views used to be their own panel; they're the workout panel's 'ailment' view now
+        if (this.appStore.itemPanel.selected == 'ailment') this.appStore.setSelectedItemPanel('workout');
     },
     computed: {
         selectedPanel() {

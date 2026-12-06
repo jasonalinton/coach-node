@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { getWorkoutInfo, getWorkout, getWorkouts, getExercises, getWorkoutIDFromEvent, getExerciseHistory } from '../api/workoutAPI'
 import { replaceOrAddItem, removeItemByID, sortAsc, sortNumAsc, sortDateDesc } from '../../utility';
 import { getSocketConnection, deferUpdate } from './socket'
@@ -618,3 +618,8 @@ export const useWorkoutStore = defineStore('workout', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useWorkoutStore, import.meta.hot));
+}

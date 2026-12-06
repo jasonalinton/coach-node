@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 
 export const useItemTableStore = defineStore('itemTable', {
     state: () => ({
@@ -24,3 +24,8 @@ export const useItemTableStore = defineStore('itemTable', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useItemTableStore, import.meta.hot));
+}

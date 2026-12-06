@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { postEndpoint } from '../api/api'
 import { getEvent, getEvents } from '../api/eventAPI'
 import { removeItemByID, replaceOrAddItem, sortAsc } from '../../utility'
@@ -168,3 +168,8 @@ export const useEventStore = defineStore('event', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useEventStore, import.meta.hot));
+}

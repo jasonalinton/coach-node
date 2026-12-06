@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { EVENTTYPE, CALENDAR_TYPES } from '../model/constants'
 import { useWorkoutStore } from '@/store/workoutStore'
 import { LEFT_PANEL_WIDTH, RIGHT_PANEL_WIDTH, SELECTED_ITEM_TAB } from '../model/appDefaults'
@@ -134,6 +134,11 @@ export const useAppStore = defineStore('app', {
                 },
                 panelQueue: [ ],
 
+            },
+            /* Shown as the workout panel's 'ailment' view: opened from the workout dashboard or the AvatarPanel's Body tab */
+            ailment: {
+                view: "detail", // detail | summary
+                ailmentID: undefined,
             },
         },
         nav: {
@@ -273,6 +278,15 @@ export const useAppStore = defineStore('app', {
             if (panel == "workout") {
                 this.isTabBarShown = false;
             }
+        },
+        /* Shows an ailment (view: detail, needs ailmentID) or the PT summary (view: summary) in the workout panel.
+           The workout panel's back button returns to wherever it was */
+        openAilmentPanel(view, ailmentID) {
+            this.itemPanel.ailment.view = view;
+            this.itemPanel.ailment.ailmentID = ailmentID;
+            this.setSelectedItemPanel("workout");
+            this.selectWorkoutView("ailment");
+            this.navbar.active = "itemPanel";
         },
         setSelectedItemPanel(panel) {
             this.itemPanel.selected = panel;
@@ -420,3 +434,8 @@ export const useAppStore = defineStore('app', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useAppStore, import.meta.hot));
+}

@@ -163,7 +163,7 @@
             </div>
 
             <!-- Muscles -->
-            <div class="wdl-section wdl-section-last">
+            <div class="wdl-section">
                 <div class="wdl-section-header">
                     <span class="wdl-section-title">Muscles</span>
                 </div>
@@ -171,6 +171,25 @@
                     <div v-for="m in muscles" :key="m.name"
                          class="wdl-badge"
                          :class="m.cls">{{ m.name }}</div>
+                </div>
+            </div>
+
+            <!-- Ailments (tracked in the AvatarPanel's Body tab) -->
+            <div class="wdl-section wdl-section-last">
+                <div class="wdl-section-header">
+                    <span class="wdl-section-title">Ailments</span>
+                    <button v-if="ailmentStore.ailments.length" class="wdl-see-all" @click="openPTSummary">PT Summary</button>
+                </div>
+                <div class="wdl-card wdl-ailments">
+                    <div v-for="ailment in activeAilments" :key="ailment.id" class="wdl-ailment-row" @click="openAilment(ailment)">
+                        <div class="wdl-ailment-badge" :style="{ background: painColor(latestPain(ailment)) }">{{ latestPain(ailment) ?? '–' }}</div>
+                        <div class="wdl-ailment-text">
+                            <span class="wdl-ailment-name">{{ ailment.name }}</span>
+                            <span class="wdl-ailment-sub">{{ ailmentSubText(ailment) }}</span>
+                        </div>
+                        <span v-if="ailmentTrend(ailment)" class="wdl-ailment-trend" :style="{ color: ailmentTrend(ailment).color }">{{ ailmentTrend(ailment).text }}</span>
+                    </div>
+                    <span v-if="!activeAilments.length" class="wdl-ailment-sub">Nothing tracked. Click the avatar in the Body tab to start.</span>
                 </div>
             </div>
 
@@ -207,9 +226,21 @@ import iconHome from '@/assets/icons/icon-home.svg';
 import iconBarChart from '@/assets/icons/icon-bar-chart.svg';
 import iconPlusCircle from '@/assets/icons/icon-plus-circle.svg';
 import iconUserFooter from '@/assets/icons/icon-user-footer.svg';
+import { useAppStore } from '@/store/appStore';
+import { useAilmentStore } from '@/store/ailmentStore';
+import { painColor, latestPain, painTrend, daysSince } from '../../../avatar/body/ailmentUtility';
 
 export default {
     name: 'WorkoutDashboardLite',
+    setup() {
+        return {
+            appStore: useAppStore(),
+            ailmentStore: useAilmentStore()
+        };
+    },
+    created() {
+        if (!this.ailmentStore.isLoaded) this.ailmentStore.fill();
+    },
     data() {
         return {
             avatarUrl: bodyAvatar,
@@ -277,6 +308,9 @@ export default {
         };
     },
     computed: {
+        activeAilments() {
+            return this.ailmentStore.activeAilments;
+        },
         mesoProgress() {
             return (this.mesoCurrentWeek / this.mesoTotalWeeks) * 100;
         },
@@ -295,6 +329,27 @@ export default {
     methods: {
         resumeWorkout() {},
         startWorkout() {},
+        painColor,
+        latestPain,
+        openAilment(ailment) {
+            this.appStore.openAilmentPanel('detail', ailment.id);
+        },
+        openPTSummary() {
+            this.appStore.openAilmentPanel('summary');
+        },
+        ailmentSubText(ailment) {
+            let parts = [];
+            if (ailment.detail) parts.push(ailment.detail);
+            if (ailment.startedAt) parts.push(`day ${daysSince(ailment.startedAt)}`);
+            return parts.join(' · ');
+        },
+        ailmentTrend(ailment) {
+            let trend = painTrend(ailment);
+            if (!trend) return undefined;
+            if (trend.to < trend.from) return { text: `↘ ${trend.from}→${trend.to}`, color: '#16a34a' };
+            if (trend.to > trend.from) return { text: `↗ ${trend.from}→${trend.to}`, color: '#ef4444' };
+            return { text: `→ ${trend.to}`, color: '#9ca3af' };
+        },
     },
 };
 </script>
@@ -681,6 +736,56 @@ export default {
 }
 
 /* ─── Planning ─── */
+.wdl-ailments {
+    gap: 4px;
+    padding: 8px;
+}
+.wdl-ailment-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.wdl-ailment-row:hover {
+    background: #f9fafb;
+}
+.wdl-ailment-badge {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    border-radius: 14px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 28px;
+    text-align: center;
+}
+.wdl-ailment-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+.wdl-ailment-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #111827;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.wdl-ailment-sub {
+    font-size: 12px;
+    color: #9ca3af;
+}
+.wdl-ailment-trend {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
 .wdl-sub-label {
     font-size: 12px;
     font-weight: 500;

@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia';
+import { defineStore, acceptHMRUpdate } from 'pinia';
 import { getSocketConnection, deferUpdate } from './socket';
 import { getMealsInRange, getWaterLogs } from '../api/physicalAPI';
 import { sortAsc, replaceOrAddItem, removeItemByID, addDay } from '../../utility';
@@ -243,3 +243,8 @@ export const usePhysicalStore = defineStore('physical', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(usePhysicalStore, import.meta.hot));
+}

@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { markRaw } from 'vue'
 import { getRoutines, refreshRepetitionForRepeat } from '../api/routineAPI'
 import { capitalize, replaceOrAddItem, sortAsc, indexByID, pickByID, getByID } from '../../utility';
@@ -126,3 +126,8 @@ export const useRoutineStore = defineStore('routine', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useRoutineStore, import.meta.hot));
+}

@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { markRaw } from 'vue'
 import { getMetrics, getLogItems, deleteLogEntry, getMetricKanban as fetchMetricKanban } from '../api/metricAPI'
 import { replaceOrAddItem, sortAsc, clone, capitalize, indexByID, pickByID, getByID } from '../../utility';
@@ -179,3 +179,8 @@ export const useMetricStore = defineStore('metric', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useMetricStore, import.meta.hot));
+}
