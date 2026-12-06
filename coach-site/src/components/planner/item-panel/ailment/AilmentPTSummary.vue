@@ -38,6 +38,11 @@
                 <span>{{ tagSummary('helped') || '–' }}</span>
             </div>
             <div class="block">
+                <span class="block-title">PT exercises</span>
+                <span v-if="!exerciseSummary.length">–</span>
+                <span v-for="line in exerciseSummary" :key="line">{{ line }}</span>
+            </div>
+            <div class="block">
                 <span class="block-title">Flared up by</span>
                 <span>{{ flaredBySummary || '–' }}</span>
             </div>
@@ -136,6 +141,22 @@ export default {
                 best: label(sorted[0]), worst: label(sorted[sorted.length - 1]),
             };
         },
+        /* Each PT exercise prescribed during the range: days a set was logged out of the days it was prescribed */
+        exerciseSummary() {
+            let since = toDateInput(new Date(this.sinceTime));
+            let today = toDateInput(new Date());
+            return (this.ailment?.exercises || [])
+                .filter(x => x.startedAt <= today && (!x.stoppedAt || x.stoppedAt >= since))
+                .map(x => {
+                    let from = x.startedAt > since ? x.startedAt : since;
+                    let to = x.stoppedAt && x.stoppedAt < today ? x.stoppedAt : today;
+                    let days = Math.round((to.toDate() - from.toDate()) / (24 * 3600e3)) + 1;
+                    let done = x.loggedDates.filter(d => d >= from && d <= to).length;
+                    let name = this.workoutStore.getExercise(x.idExercise)?.name || 'Exercise';
+                    let detail = [x.prescription, x.frequency].filter(Boolean).join(', ');
+                    return `${name}${detail ? ` (${detail})` : ''}: ${done} of ${days} days${x.stoppedAt ? ' · stopped' : ''}`;
+                });
+        },
         /* Exercises and dance moves logged as flaring it up, most often first */
         flaredBySummary() {
             let total = this.entries.length;
@@ -187,6 +208,7 @@ export default {
                 let text = this.tagSummary(field);
                 if (text) lines.push(`${label}: ${text}`);
             });
+            if (this.exerciseSummary.length) lines.push('PT exercises:', ...this.exerciseSummary.map(x => `- ${x}`));
             if (this.flaredBySummary) lines.push(`Flared up by: ${this.flaredBySummary}`);
             if (this.notes.length) lines.push('Notes:', ...this.notes.map(e => `- ${formatEntryDate(e.dateTime)}: ${e.note}`));
             if (this.questions.length) lines.push('Questions:', ...this.questions.map(q => `- ${q}`));

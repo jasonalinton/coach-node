@@ -55,6 +55,37 @@
                 <PainChart :entries="ailment.entries"/>
             </template>
 
+            <!-- PT exercises: days done counted from logged sets -->
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="section">PT exercises</span>
+                <span class="link" @click="isAddingExercise = !isAddingExercise; editingExerciseID = undefined">{{ isAddingExercise ? 'Close' : '+ Add' }}</span>
+            </div>
+            <AilmentExerciseForm v-if="isAddingExercise" :ailmentID="ailment.id"
+                                 @saved="isAddingExercise = false" @cancel="isAddingExercise = false"/>
+            <template v-for="exercise in shownExercises" :key="exercise.id">
+                <AilmentExerciseForm v-if="editingExerciseID == exercise.id" :ailmentID="ailment.id" :initial="exercise"
+                                     @saved="editingExerciseID = undefined" @cancel="editingExerciseID = undefined"/>
+                <div v-else class="pt-exercise d-flex align-items-center" :class="{ stopped: exercise.stoppedAt }"
+                     title="Click to edit" @click="editingExerciseID = exercise.id; isAddingExercise = false">
+                    <div class="d-flex flex-column flex-grow-1 pt-text">
+                        <span class="pt-name">{{ exerciseName(exercise.idExercise) }}</span>
+                        <span class="sub">{{ exerciseSubText(exercise) }}</span>
+                    </div>
+                    <template v-if="!exercise.stoppedAt">
+                        <div class="week d-flex" title="Last 7 days (from logged sets)">
+                            <span v-for="day in lastSevenDays(exercise)" :key="day.date" class="day" :class="{ done: day.done }"
+                                  :title="`${day.label}: ${day.done ? 'done' : 'not logged'}`"></span>
+                        </div>
+                        <span class="pt-count">{{ lastSevenDays(exercise).filter(x => x.done).length }}/7 days</span>
+                    </template>
+                    <span v-else class="sub">{{ exercise.loggedDates.length }} days done</span>
+                </div>
+            </template>
+            <span v-if="!ailment.exercises.length && !isAddingExercise" class="sub">No PT exercises yet. Add the ones your PT gave you; days are counted from the sets you log.</span>
+            <span v-if="stoppedExercises.length" class="link" @click="showStopped = !showStopped">
+                {{ showStopped ? 'Hide' : 'Show' }} stopped ({{ stoppedExercises.length }})
+            </span>
+
             <div class="d-flex justify-content-between align-items-center">
                 <span class="section">Log</span>
                 <div class="d-flex gap-3">
@@ -99,12 +130,13 @@ import { painColor, painEntries, daysSince, formatEntryDate } from '../../../ava
 import AilmentForm from '../../../avatar/body/AilmentForm.vue';
 import AilmentLogForm from '../../../avatar/body/AilmentLogForm.vue';
 import TagChips from '../../../avatar/body/TagChips.vue';
+import AilmentExerciseForm from './AilmentExerciseForm.vue';
 import PainChart from './PainChart.vue';
 
 /* One ailment: what happened, how pain has changed, and every check-in (newest first) */
 export default {
     name: 'AilmentDetail',
-    components: { AilmentForm, AilmentLogForm, PainChart, TagChips },
+    components: { AilmentForm, AilmentLogForm, PainChart, TagChips, AilmentExerciseForm },
     props: {
         ailmentID: Number,
     },
@@ -125,6 +157,9 @@ export default {
             isLogging: false,
             isAddingEarlier: false,
             isLinking: false,
+            isAddingExercise: false,
+            editingExerciseID: undefined,
+            showStopped: false,
             newLink: { type: 'continues', idLinkedAilment: undefined },
             editingEntryID: undefined,
             showAll: false,
@@ -144,6 +179,13 @@ export default {
             if (a.startedAt) parts.push(`started ${a.startedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} (day ${daysSince(a.startedAt)})`);
             if (a.resolvedAt) parts.push(`resolved ${a.resolvedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
             return parts.filter(Boolean).join(' · ');
+        },
+        stoppedExercises() {
+            return this.ailment.exercises.filter(x => x.stoppedAt);
+        },
+        shownExercises() {
+            let active = this.ailment.exercises.filter(x => !x.stoppedAt);
+            return this.showStopped ? [...active, ...this.stoppedExercises] : active;
         },
         otherAilments() {
             let linked = this.ailment.links.map(x => x.linkedAilmentID);
@@ -190,6 +232,26 @@ export default {
             let exercise = item.idExercise ? this.workoutStore.getExercise(item.idExercise)?.name : undefined;
             return [exercise, item.danceMove].filter(Boolean).join(' · ');
         },
+        exerciseName(id) {
+            return this.workoutStore.getExercise(id)?.name || 'Exercise';
+        },
+        exerciseSubText(exercise) {
+            let parts = [exercise.prescription, exercise.frequency];
+            if (exercise.stoppedAt) parts.push(`stopped ${exercise.stoppedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
+            else parts.push(`since ${exercise.startedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
+            return parts.filter(Boolean).join(' · ');
+        },
+        /* Today and the 6 days before it, and whether a set was logged on each */
+        lastSevenDays(exercise) {
+            let days = [];
+            for (let i = 6; i >= 0; i--) {
+                let date = new Date();
+                date.setDate(date.getDate() - i);
+                let key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+                days.push({ date: key, done: exercise.loggedDates.includes(key), label: date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) });
+            }
+            return days;
+        },
         linkLabel(link) {
             if (link.type == 'connected') return 'Possibly connected to';
             return link.direction == 'from' ? 'Continues from' : 'Continued as';
@@ -223,6 +285,9 @@ export default {
             this.isLogging = false;
             this.isAddingEarlier = false;
             this.isLinking = false;
+            this.isAddingExercise = false;
+            this.editingExerciseID = undefined;
+            this.showStopped = false;
             this.editingEntryID = undefined;
             this.showAll = false;
         }
@@ -346,6 +411,42 @@ function topTag(tags) {
     font-size: 12px;
     color: #495057;
     white-space: pre-wrap;
+}
+.pt-exercise {
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid #E3E8EE;
+    cursor: pointer;
+}
+.pt-exercise:hover {
+    background-color: #F8F9FA;
+}
+.pt-exercise.stopped {
+    opacity: .6;
+}
+.pt-text {
+    min-width: 0;
+}
+.pt-name {
+    font-size: 13px;
+    font-weight: 500;
+}
+.week {
+    gap: 2px;
+}
+.day {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background-color: #E9ECEF;
+}
+.day.done {
+    background-color: #3B99FC;
+}
+.pt-count {
+    font-size: 11px;
+    color: #6C757D;
+    white-space: nowrap;
 }
 .earlier-tag {
     font-size: 10px;

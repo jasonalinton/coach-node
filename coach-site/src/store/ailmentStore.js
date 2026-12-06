@@ -59,6 +59,15 @@ export const useAilmentStore = defineStore('ailment', {
             this.ailments = response.result;
             return true;
         },
+        /* A PT exercise for an ailment (id 0 creates it). The server returns the ailment with each exercise's loggedDates */
+        saveExercise(exercise) {
+            return postEndpoint("Ailment", "SaveAilmentExercise", exercise)
+                .then(response => this.onAilment(response));
+        },
+        deleteExercise(id) {
+            return postEndpoint("Ailment", "DeleteAilmentExercise", { id })
+                .then(response => this.onAilment(response));
+        },
         deleteEntry(id) {
             return postEndpoint("Ailment", "DeleteAilmentEntry", { id })
                 .then(response => this.onAilment(response));
