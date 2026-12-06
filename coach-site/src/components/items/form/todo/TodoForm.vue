@@ -314,10 +314,11 @@ export default {
             }
         },
         parentIDs() {
-            if (this.todoClone) {
-                var parents = sortItems(this.todo.parents, "todo", this.id);
-
-                var parents = this.store.todos.filter(todo => this.todoClone.parentIDs.includes(todo.id));
+            // Read IDs from the live store todo, not todoClone: the clone is a snapshot that
+            // socket updates (runUpdates) never refresh, so new mappings wouldn't show until reload
+            let parentIDs = this.todo?.parentIDs;
+            if (parentIDs) {
+                var parents = this.store.todos.filter(todo => parentIDs.includes(todo.id));
                 parents = sortItems(parents, "todo", this.id);
                 return parents.map(x => x.id);
             } else {
@@ -325,8 +326,9 @@ export default {
             }
         },
         childIDs() {
-            if (this.todoClone) {
-                var children = this.store.todos.filter(todo => this.todoClone.childIDs.includes(todo.id));
+            let childIDs = this.todo?.childIDs;
+            if (childIDs) {
+                var children = this.store.todos.filter(todo => childIDs.includes(todo.id));
                 children = sortItems(children, "todo", this.id);
                 return children.map(x => x.id);
             } else {
