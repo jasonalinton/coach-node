@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia';
+import { defineStore, acceptHMRUpdate } from 'pinia';
 import moment from 'moment';
 import { getSocketConnection, deferUpdate } from './socket';
 import { replaceOrAddItem, sortAsc } from '../../utility';
@@ -143,3 +143,8 @@ export const useUniversalStore = defineStore('universal', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useUniversalStore, import.meta.hot));
+}

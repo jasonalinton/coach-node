@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { today, startOfDay } from '../../utility'
 import { dateOnly } from '../../utility/timeUtility';
 import { postEndpoint } from '../api/api';
@@ -250,3 +250,8 @@ export const usePlannerStore = defineStore('planner', {
         },
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(usePlannerStore, import.meta.hot));
+}

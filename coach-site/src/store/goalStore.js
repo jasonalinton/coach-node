@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { markRaw } from 'vue'
 import { getGoals, getGoalsWithTimeframe, getGoalKanban as fetchGoalKanban } from '../api/goalAPI'
 import { capitalize, replaceOrAddItem, sortAsc, sum, indexByID, pickByID, getByID } from '../../utility';
@@ -494,4 +494,9 @@ function nextKanbanPosition(rows, idTimeframe) {
 // A lane node and all its in-lane descendants, parent first
 function flattenNode(node) {
     return [node, ...(node.children || []).flatMap(flattenNode)];
+}
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useGoalStore, import.meta.hot));
 }

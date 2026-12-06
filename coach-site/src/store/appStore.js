@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { EVENTTYPE, CALENDAR_TYPES } from '../model/constants'
 import { useWorkoutStore } from '@/store/workoutStore'
 import { LEFT_PANEL_WIDTH, RIGHT_PANEL_WIDTH, SELECTED_ITEM_TAB } from '../model/appDefaults'
@@ -434,3 +434,8 @@ export const useAppStore = defineStore('app', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useAppStore, import.meta.hot));
+}

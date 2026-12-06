@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, acceptHMRUpdate } from 'pinia'
 import { markRaw, nextTick } from 'vue'
 import { getTodos } from '../api/todoAPI';
 import { replaceOrAddItem, removeItemByID, sortAsc, capitalize, indexByID, pickByID, getByID } from '../../utility';
@@ -397,3 +397,8 @@ export const useTodoStore = defineStore('todo', {
         }
     },
 })
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useTodoStore, import.meta.hot));
+}

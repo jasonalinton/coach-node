@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia';
+import { defineStore, acceptHMRUpdate } from 'pinia';
 import { getSocketConnection } from './socket';
 import {
     uploadMedia, createLink, getMedia, deleteMedia,
@@ -188,3 +188,8 @@ export const useMediaStore = defineStore('media', {
         },
     },
 });
+
+/* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
+if (import.meta.hot) {
+    import.meta.hot.accept(acceptHMRUpdate(useMediaStore, import.meta.hot));
+}
