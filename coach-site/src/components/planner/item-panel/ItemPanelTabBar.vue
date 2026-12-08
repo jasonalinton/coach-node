@@ -7,6 +7,12 @@
             <div :style="{ 'width': '12px', 'height': '40px', 'background-color': '#4285F4', 'margin-left': '3px', 'margin-top': '8px', 'border-radius': '4px'}"></div></div>
         </div>
         <div class="button d-flex flex-row mb-1">
+            <img class="briefing" :class="[{ active: selectedPanel == 'briefing' }]" src='/icon/briefing2.png' width="40" height="40"
+                    @click="setSelectedPanel('briefing')"/>
+            <div v-if="selectedPanel == 'briefing'">
+            <div :style="{ 'width': '12px', 'height': '40px', 'background-color': '#4285F4', 'margin-left': '3px', 'border-radius': '4px'}"></div></div>
+        </div>
+        <div class="button d-flex flex-row mb-1">
             <img class="todo" :class="[{ active: selectedPanel == 'todo' }]" src='/icon/todo-icon.png' width="40" height="40"
                     @click="setSelectedPanel('todo')"/>
             <div v-if="selectedPanel == 'todo'">
@@ -116,6 +122,11 @@ function setSelectedPanel(panel) {
 }
 
 img.dashboard:hover, img.dashboard.active {
+    background-color: rgba(76, 110, 245, .08);
+    border-radius: 20px;
+}
+
+img.briefing:hover, img.briefing.active {
     background-color: rgba(76, 110, 245, .08);
     border-radius: 20px;
 }

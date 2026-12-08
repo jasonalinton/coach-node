@@ -10,6 +10,7 @@
         <TodoForm v-else-if="selectedPage == 'todoForm'" :id="selectedTodoFormId" :key="`todo-form-${selectedTodoFormId}`" />
         <template v-else>
             <DashboardPanel v-show="selectedPanel == 'dashboard'" class="item-panel" :showHead="false" />
+            <BriefingPanel v-show="selectedPanel == 'briefing'" class="item-panel" :showHead="false" />
             <MetricPanel v-show="selectedPanel == 'metric'" class="item-panel" :showHead="false" />
             <GoalPanel v-show="selectedPanel == 'goal'" class="item-panel" :showHead="false" />
             <TodoPanel v-show="selectedPanel == 'todo'" class="item-panel" :showHead="false" />
@@ -29,6 +30,7 @@
 <script>
 import { useAppStore } from '@/store/appStore'
 import DashboardPanel from '../../planner/item-panel/dashboard/DashboardPanel.vue'
+import BriefingPanel from '../../planner/item-panel/briefing/BriefingPanel.vue'
 import MetricPanel from '../../planner/item-panel/MetricPanel.vue'
 import GoalPanel from '../../planner/item-panel/goal/GoalPanel.vue'
 import TodoPanel from '../../planner/item-panel/todo/TodoPanel.vue'
@@ -46,7 +48,7 @@ import { SELECTED_PAGE } from '../../../model/appDefaults'
 
 export default {
     name: 'MobileItemTabPanel',
-    components: { DashboardPanel, MetricPanel, GoalPanel, TodoPanel, RoutinePanel, TaskRoutinePanel, 
+    components: { DashboardPanel, BriefingPanel, MetricPanel, GoalPanel, TodoPanel, RoutinePanel, TaskRoutinePanel, 
         PlannerPanel, EventPanel, InventoryPanel, NutritionPanel, WorkoutPanel, ItemTableAndToolbar,
         GoalForm, TodoForm },
     props: {
