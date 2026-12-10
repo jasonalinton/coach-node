@@ -12,10 +12,12 @@
         </div>
         <!-- Rows -->
         <div class="lane-rows d-flex flex-column" :class="{ planning: isPlanning }">
-            <template v-for="node in nodes" :key="node.item.id">
+            <template v-for="(node, index) in nodes" :key="node.item.id">
+                <!-- Repeats are listed first; a hairline sets the one-offs below them apart -->
+                <div v-if="node.isOneOff && index > 0 && !nodes[index - 1].isOneOff" class="kind-divider"></div>
                 <div v-if="isDropTarget && dropBeforeID == node.item.id" class="drop-indicator"></div>
                 <div :data-item-id="node.item.id" class="lane-node">
-                    <PriorityGoalRow :node="node" :depth="0" :isPlanning="isPlanning"
+                    <PriorityGoalRow :node="node" :depth="0" :isPlanning="isPlanning" :isRanked="!lane.isUnranked"
                                      :isDragging="dragged && dragged.node.item.id == node.item.id"
                                      @drag-start="$emit('drag-start', $event)" @drag-end="$emit('drag-end')"
                                      @points="(goal, points) => $emit('points', goal, points)"
@@ -65,7 +67,7 @@ export default {
     methods: {
         // Drops land above the top-level row under the pointer's upper half, else below it
         onDragOver(event) {
-            if (!this.isPlanning || !this.dragged) return;
+            if (!this.isPlanning || !this.dragged || this.lane.isUnranked) return;
             this.isDropTarget = true;
             let rows = [...this.$el.querySelectorAll('.lane-node')];
             let before = rows.find(row => {
@@ -80,7 +82,7 @@ export default {
             }
         },
         onDrop() {
-            if (!this.isPlanning || !this.dragged) return;
+            if (!this.isPlanning || !this.dragged || this.lane.isUnranked) return;
             this.isDropTarget = false;
             this.$emit('drop-node', this.dropBeforeID);
         }
@@ -134,6 +136,11 @@ export default {
 }
 .lane-rows.planning {
     gap: 6px;
+}
+.kind-divider {
+    height: 1px;
+    margin: 6px 10px 6px 40px;
+    background-color: #e8e2d8;
 }
 .drop-indicator {
     height: 2px;

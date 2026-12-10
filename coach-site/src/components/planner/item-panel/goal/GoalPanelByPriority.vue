@@ -29,6 +29,12 @@
                           @remove="node => removeGoal(lane.key, node)"
                           @add-sub="(parent, payload) => addSubGoal(lane.key, parent, payload)"
                           @reorder="ids => reorderSiblings(lane.key, ids)" />
+            <!-- Goals set to this day/week through a timepair but not in any lane -->
+            <PriorityLane v-if="unrankedNodes.length > 0" :lane="unrankedLane" :nodes="unrankedNodes"
+                          :isPlanning="isPlanning" :dragged="dragged"
+                          @drag-start="node => dragged = { node, fromKey: unrankedLane.key }"
+                          @drag-end="dragged = null"
+                          @points="setPoints" />
         </div>
     </div>
 </template>
@@ -36,8 +42,8 @@
 <script>
 import PriorityLane from './component/PriorityLane.vue';
 import PriorityGoalSearch from './component/PriorityGoalSearch.vue';
-import { resolveCardTree, computeNodePoints } from './component/priorityGoalTree';
-import { PRIORITY_GOAL, TIMEFRAME, KANBAN_TO_REPEAT_TIMEFRAME } from '../../../../model/constants';
+import { resolveCardTree, computeNodePoints, isOneOffNode, getDueLabel } from './component/priorityGoalTree';
+import { PRIORITY_GOAL, TIMEFRAME, KANBAN_TO_REPEAT_TIMEFRAME, ITEMTYPES } from '../../../../model/constants';
 import { today, getTimeframeEndpoints } from '../../../../../utility/timeUtility';
 
 const LANES = [
@@ -45,6 +51,7 @@ const LANES = [
     { key: 'SECONDARY', n: 2, label: 'Secondary', color: '#5b8c7e' },
     { key: 'TERTIARY', n: 3, label: 'Tertiary', color: '#a9c4bb' }
 ];
+const UNRANKED_KEY = 'NONE';
 
 export default {
     name: 'GoalPanelByPriority',
@@ -108,15 +115,39 @@ export default {
             }
             let { start, end } = this.dateRange;
             LANES.forEach(({ key }) => {
-                result[key] = resolveCardTree(this.kanbanRows[key], this.idTimeframe, this.goalStore, this.todoStore)
-                    .map(node => computeNodePoints(node, this.iterationStore, this.goalStore, start, end, this.idTimeframe));
+                result[key] = this.repeatsFirst(resolveCardTree(this.kanbanRows[key], this.idTimeframe, this.goalStore, this.todoStore)
+                    .map(node => computeNodePoints(node, this.iterationStore, this.goalStore, start, end, this.idTimeframe)));
             });
             return result;
+        },
+        unrankedLane() {
+            let period = (this.idTimeframe == TIMEFRAME.DAY) ? 'today' : 'this week';
+            return { key: UNRANKED_KEY, n: '–', label: `No priority · set for ${period}`, color: '#cfc7b9', isUnranked: true };
+        },
+        // Goals set to the selected day/week through a timepair that aren't in a lane (or under a goal in one)
+        unrankedNodes() {
+            if (!this.goalStore || !this.todoStore || !this.iterationStore) {
+                return [];
+            }
+            let laneIDs = new Set();
+            let collect = node => {
+                laneIDs.add(node.item.id);
+                node.children.forEach(collect);
+            };
+            Object.values(this.nodesByLane).flat().forEach(collect);
+
+            let rows = this.goalStore.getGoalsInTimeframe(this.idTimeframe, this.selectedDate)
+                .filter(goal => !laneIDs.has(goal.id) && !hasAncestorIn(goal, laneIDs))
+                .map((goal, index) => ({ idItem: goal.id, idType: ITEMTYPES.GOAL, idTimeframe: this.idTimeframe,
+                                         dateAdded: 0, positionDescendant: index }));
+            let { start, end } = this.dateRange;
+            return this.repeatsFirst(resolveCardTree(rows, this.idTimeframe, this.goalStore, this.todoStore)
+                .map(node => computeNodePoints(node, this.iterationStore, this.goalStore, start, end, this.idTimeframe)));
         },
         totals() {
             let potential = 0;
             let completed = 0;
-            Object.values(this.nodesByLane).flat().forEach(node => {
+            [...Object.values(this.nodesByLane).flat(), ...this.unrankedNodes].forEach(node => {
                 potential += node.potentialPoints;
                 completed += node.completedPoints;
             });
@@ -150,6 +181,16 @@ export default {
         }
     },
     methods: {
+        // Marks each top-level one-off (and when it's due), then lists repeats before one-offs
+        repeatsFirst(nodes) {
+            let { start, end } = this.dateRange;
+            let marked = nodes.map(node => {
+                let isOneOff = isOneOffNode(node, this.idTimeframe, start, end);
+                let dueLabel = (isOneOff) ? getDueLabel(node.item, this.idTimeframe, this.selectedDate, start, end) : null;
+                return { ...node, isOneOff, dueLabel };
+            });
+            return [...marked.filter(node => !node.isOneOff), ...marked.filter(node => node.isOneOff)];
+        },
         async loadKanbanRows() {
             for (let { key } of LANES) {
                 this.kanbanRows[key] = (await this.goalStore.getGoalKanban(PRIORITY_GOAL[key])) || [];
@@ -176,6 +217,11 @@ export default {
             let { node, fromKey } = this.dragged;
             this.dragged = null;
             if (beforeItemID == node.item.id) return;
+            // A goal dragged out of the no-priority group is added to the lane
+            if (fromKey == UNRANKED_KEY) {
+                await this.addGoal(node.item.id, toKey);
+                return;
+            }
             await this.goalStore.movePriorityGoal(node, PRIORITY_GOAL[fromKey], PRIORITY_GOAL[toKey], this.idTimeframe,
                 this.kanbanRows[fromKey], this.kanbanRows[toKey], beforeItemID);
             await this.loadKanbanRows();
@@ -197,6 +243,18 @@ export default {
             await this.loadKanbanRows();
         }
     }
+}
+
+// Whether any of the goal's ancestors is in the set
+function hasAncestorIn(goal, ids, visited = new Set()) {
+    for (let parent of (goal.parents || [])) {
+        if (visited.has(parent.id)) continue;
+        visited.add(parent.id);
+        if (ids.has(parent.id) || hasAncestorIn(parent, ids, visited)) {
+            return true;
+        }
+    }
+    return false;
 }
 </script>
 

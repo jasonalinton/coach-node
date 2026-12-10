@@ -160,9 +160,21 @@ export function computeNodePoints(node, iterationStore, goalStore, start, end, t
 // The goal's most recent repeat (latest startDate, then highest id) in the given timeframe
 // that is active during [start, end] and has points set. timeframeID is a REPETITION id.
 export function getTargetRepeat(goal, timeframeID, start, end) {
+    let candidates = getActiveRepeats(goal, timeframeID, start, end).filter(repeat => repeat.points);
+
+    candidates.sort((a, b) => {
+        let aStart = +(parseDateOnly(a.startDate) || 0);
+        let bStart = +(parseDateOnly(b.startDate) || 0);
+        return (bStart - aStart) || (b.id - a.id);
+    });
+    return candidates[0] || null;
+}
+
+// The goal's repeats in the given timeframe (a REPETITION id) that are active during [start, end]
+function getActiveRepeats(goal, timeframeID, start, end) {
     let repeats = (goal && goal.repeats) || [];
-    let candidates = repeats.filter(repeat => {
-        if (repeat.idTimeframe != timeframeID || !repeat.points) {
+    return repeats.filter(repeat => {
+        if (repeat.idTimeframe != timeframeID) {
             return false;
         }
         let repeatStart = parseDateOnly(repeat.startDate);
@@ -175,13 +187,45 @@ export function getTargetRepeat(goal, timeframeID, start, end) {
         }
         return true;
     });
+}
 
-    candidates.sort((a, b) => {
-        let aStart = +(parseDateOnly(a.startDate) || 0);
-        let bStart = +(parseDateOnly(b.startDate) || 0);
-        return (bStart - aStart) || (b.id - a.id);
-    });
-    return candidates[0] || null;
+// A goal with no repeat for this day/week (points set or not) is a one-off. Todos aren't sorted
+// apart, so they never count as one-offs. timeframeID is a KANBAN (TIMEFRAME) id.
+export function isOneOffNode(node, timeframeID, start, end) {
+    if (node.idType != ITEMTYPES.GOAL) {
+        return false;
+    }
+    let repeatTimeframeID = KANBAN_TO_REPEAT_TIMEFRAME[timeframeID] ?? timeframeID;
+    return getActiveRepeats(node.item, repeatTimeframeID, start, end).length == 0;
+}
+
+// The goal's timepair for this timeframe that covers the date, matched the same way as
+// goalStore.getGoalsInTimeframe
+export function getTimePair(goal, timeframeID, date) {
+    let timePairs = (goal && goal.timePairs) || [];
+    return timePairs.find(timePair => {
+        if (timePair.idTimeframe != timeframeID) {
+            return false;
+        }
+        let start = (timePair.startTime) ? new Date(timePair.startTime.dateTime) : undefined;
+        let end = (timePair.endTime) ? new Date(timePair.endTime.dateTime) : undefined;
+        return (start && +start <= +date) && (end == undefined || +end >= +date);
+    }) || null;
+}
+
+// When the goal's timepair ends, but only if that's not the last day of the period
+// (a goal set to "this week" ends with the week, so it gets no label)
+export function getDueLabel(goal, timeframeID, date, periodStart, periodEnd) {
+    let timePair = getTimePair(goal, timeframeID, date);
+    if (!timePair || !timePair.endTime || !timePair.endTime.dateTime) {
+        return null;
+    }
+    let due = new Date(timePair.endTime.dateTime);
+    if (due.toDateString() == new Date(periodEnd).toDateString()) {
+        return null;
+    }
+    let isInPeriod = +due >= +periodStart && +due <= +periodEnd;
+    return due.toLocaleDateString(undefined, (isInPeriod) ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
 }
 
 function isInRange(startAt, start, end) {

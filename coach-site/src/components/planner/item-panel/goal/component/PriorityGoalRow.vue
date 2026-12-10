@@ -16,6 +16,8 @@
             </span>
             <span class="label flex-grow-1" :class="{ 'is-parent': hasChildren, done: node.status == 'complete' }"
                   @click="openForm">{{ node.item.text }}</span>
+            <!-- Due day (one-offs whose timepair ends before the day/week does) -->
+            <span v-if="depth == 0 && node.dueLabel" class="due">{{ node.dueLabel }}</span>
             <!-- Points -->
             <span v-if="!isPlanning || !isGoal" class="points">{{ pointsLabel }}</span>
             <span v-else class="stepper d-flex align-items-center">
@@ -27,7 +29,7 @@
 
                 <span class="step" @click="stepPoints(1)">+</span>
             </span>
-            <span v-if="isPlanning && isGoal" class="remove" title="Remove from priority" @click="$emit('remove', node)">×</span>
+            <span v-if="isPlanning && isGoal && isRanked" class="remove" title="Remove from priority" @click="$emit('remove', node)">×</span>
         </div>
         <!-- Children -->
         <div v-if="hasChildren" class="children d-flex flex-column"
@@ -36,7 +38,7 @@
                 <div v-if="draggedChildID != null && dropBeforeChildID == child.item.id" class="drop-indicator"
                      :style="{ marginLeft: (10 + (depth + 1) * 22) + 'px' }"></div>
                 <div class="child-node" :data-item-id="child.item.id">
-                    <PriorityGoalRow :node="child" :depth="depth + 1" :isPlanning="isPlanning"
+                    <PriorityGoalRow :node="child" :depth="depth + 1" :isPlanning="isPlanning" :isRanked="isRanked"
                                      :isDragging="draggedChildID == child.item.id"
                                      @drag-start="draggedChildID = $event.item.id"
                                      @drag-end="draggedChildID = null"
@@ -50,7 +52,7 @@
                  :style="{ marginLeft: (10 + (depth + 1) * 22) + 'px' }"></div>
         </div>
         <!-- Add sub-goal -->
-        <template v-if="isPlanning && isGoal && depth == 0">
+        <template v-if="isPlanning && isGoal && isRanked && depth == 0">
             <span v-if="!isAddingSub" class="add-sub" :style="{ paddingLeft: (54 + depth * 22) + 'px' }"
                   @click="startAddingSub">+ sub-goal</span>
             <div v-else class="sub-picker d-flex flex-column" :style="{ paddingLeft: (32 + depth * 22) + 'px' }">
@@ -79,7 +81,9 @@ export default {
         node: { type: Object, required: true },
         depth: { type: Number, default: 0 },
         isPlanning: { type: Boolean, default: false },
-        isDragging: { type: Boolean, default: false }
+        isDragging: { type: Boolean, default: false },
+        // False in the no-priority group: nothing to remove from, add under, or reorder
+        isRanked: { type: Boolean, default: true }
     },
     data: function() {
         return {
@@ -112,6 +116,9 @@ export default {
         // Top-level goals drag between lanes (their in-lane children move with them);
         // sub-goals drag to reorder among their siblings
         canDrag() {
+            if (!this.isRanked) {
+                return this.isPlanning && this.depth == 0 && this.isGoal;
+            }
             return this.isPlanning && (this.depth > 0 || this.isGoal);
         },
         // The goal's own target for this day/week (0 when it has none)
@@ -289,6 +296,12 @@ export default {
 .check.partial {
     border-color: #1f6f5c;
     background: linear-gradient(135deg, #e3efe9 50%, #ffffff 50%);
+}
+.due {
+    font-size: 11px;
+    font-weight: 500;
+    color: #b5ad9f;
+    flex-shrink: 0;
 }
 .label {
     font-size: 14px;
