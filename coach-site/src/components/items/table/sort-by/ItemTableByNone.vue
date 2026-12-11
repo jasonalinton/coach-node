@@ -197,10 +197,19 @@ export default {
     },
     computed: {
         itemTypeCapitalized() { return capitalize(this.itemType); },
-        /* Pinned items, in pinned order. Only the top-level table splits them out */
+        /* Pinned items shown in the table (after search), in pinned order. Only the top-level table splits them out */
         pinnedItems() {
             if (this.parentItem) return [];
             return this.items.filter(x => this.isPinned(x)).sort((a, b) => a.pinPosition - b.pinPosition);
+        },
+        /* Every pinned item of this type, ignoring search and root-only. SetPinnedItems replaces the whole
+           pinned list, so changes must start from this, not from what's on screen */
+        allPinnedIDs() {
+            if (!this.store) return [];
+            return this.getStore(this.itemType).getItems()
+                .filter(x => this.isPinned(x))
+                .sort((a, b) => a.pinPosition - b.pinPosition)
+                .map(x => x.id);
         },
         groups() {
             if (this.pinnedItems.length == 0) {
@@ -390,14 +399,14 @@ function repositionItem(item, sibling, isBefore) {
 function repositionPinnedItem(item, sibling, isBefore) {
     if (!this.isPinned(sibling) || item.id == sibling.id) return;
 
-    let pinnedIDs = this.pinnedItems.map(x => x.id).filter(id => id != item.id);
+    let pinnedIDs = this.allPinnedIDs.filter(id => id != item.id);
     let index = pinnedIDs.indexOf(sibling.id) + ((isBefore) ? 0 : 1);
     pinnedIDs.splice(index, 0, item.id);
     this.universalStore.setPinnedItems(this.itemType, pinnedIDs);
 }
 
 function togglePin(item) {
-    let pinnedIDs = this.pinnedItems.map(x => x.id);
+    let pinnedIDs = [...this.allPinnedIDs];
     if (this.isPinned(item)) {
         pinnedIDs = pinnedIDs.filter(id => id != item.id);
     } else {
@@ -478,9 +487,6 @@ function deleteItem(id) {
        margin-right: 4px;
    }
 
-   .table tbody tr:hover:not(.child-row):not(.group-row) {
-       background-color:#F5F5F5;
-   }
 </style>
 
 <style>

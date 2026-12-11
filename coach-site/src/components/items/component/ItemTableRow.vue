@@ -224,6 +224,11 @@ function hasSameParent() {
     border-bottom: 2px solid #0D6EFD !important;
 }
 
+/* Row hover. Colors the cells, not the tr: Bootstrap 5.3 gives every .table cell a white background */
+tr:hover > td {
+    background-color: #F5F5F5;
+}
+
 /* Delete only shows on the hovered row */
 tr:not(:hover) .delete-btn {
     visibility: hidden;
