@@ -19,12 +19,24 @@
                     </tr>
                </thead>
                <tbody>
+                   <template v-for="group in groups" :key="group.key">
+                   <!-- Group header (only when the root table has pinned items) -->
+                   <tr v-if="group.label" class="group-row">
+                       <td :colspan="columns.length + 1">
+                           <span class="group-label">{{ group.label }}</span>
+                           <span class="group-count">{{ group.items.length }}</span>
+                           <span v-if="group.hint" class="group-count">· {{ group.hint }}</span>
+                       </td>
+                   </tr>
                     <!-- eslint-disable-next-line vue/no-template-key -->
-                   <template v-for="(item) in items" :key="item.id">
+                   <template v-for="(item) in group.items" :key="item.id">
                         <!-- eslint-disable-next-line vue/valid-v-for -->
                         <ItemTableRow
                                      :item="item"
                                      :parent="parentItem"
+                                     :canPin="!parentItem"
+                                     :isPinned="isPinned(item)"
+                                     @togglePin="togglePin(item)"
                                      :columns="columns"
                                      :states="states(item)"
                                      @showItems="showItems"
@@ -84,6 +96,7 @@
                                           @openItemForm="$emit('openItemForm', $event)" />
                            </td>
                        </tr>
+                   </template>
                    </template>
                </tbody>
            </table>
@@ -156,6 +169,7 @@ export default {
             goalStore: undefined,
             routineStore: undefined,
             todoStore: undefined,
+            universalStore: undefined,
         }
     },
     created: async function() {
@@ -173,6 +187,9 @@ export default {
         
         let todoStore = await import(`@/store/todoStore`);
         this.todoStore = todoStore.useTodoStore();
+
+        let universalStore = await import(`@/store/universalStore`);
+        this.universalStore = universalStore.useUniversalStore();
         
         let storeObject = await import(`@/store/${this.itemType}Store.js`);
         let useStore = storeObject[`use${this.itemTypeCapitalized}Store`];
@@ -180,6 +197,25 @@ export default {
     },
     computed: {
         itemTypeCapitalized() { return capitalize(this.itemType); },
+        /* Pinned items, in pinned order. Only the top-level table splits them out */
+        pinnedItems() {
+            if (this.parentItem) return [];
+            return this.items.filter(x => this.isPinned(x)).sort((a, b) => a.pinPosition - b.pinPosition);
+        },
+        groups() {
+            if (this.pinnedItems.length == 0) {
+                return [{ key: 'all', label: null, items: this.items }];
+            }
+            return [
+                { key: 'pinned', label: 'Pinned', hint: (this.pinnedItems.length > 1) ? 'drag to reorder' : null, items: this.pinnedItems },
+                { key: 'all', label: `All ${this.itemType}s`, items: this.items.filter(x => !this.isPinned(x)) }
+            ];
+        },
+        /* Search match count for the toolbar ("3 of 9") */
+        counts() {
+            if (this.parentItem || !this.store) return null;
+            return { shown: this.items.length, total: this.getStore(this.itemType).getItems().length };
+        },
         width() { return this.appStore?.bodyOuterWidth || 0; },
         shownItemsById() { return new Map(this.shownItems.map(x => [x.id, x])); },
         showRootOnly() { return (this.options.showRootOnly && this.searchTerm == "") ? true : false },
@@ -237,7 +273,15 @@ export default {
             }
         }
     },
+    watch: {
+        counts: {
+            handler(value) { if (value) this.$emit('setCounts', value); },
+            immediate: true
+        }
+    },
     methods: {
+        isPinned(item) { return item.pinPosition != null; },
+        togglePin,
         setColumnWidths,
         refreshShownItems,
         newStateModel,
@@ -255,6 +299,7 @@ export default {
                 .find(x => x.parentType == parent.itemType && x.parentID == (parent.id || null)).position;
         },
         repositionItem,
+        repositionPinnedItem,
         deleteItem,
     }
 }
@@ -326,6 +371,11 @@ function getUpdatedSelectedColumns(selectedColumns, itemType) {
 }
 
 function repositionItem(item, sibling, isBefore) {
+    if (!this.parentItem) {
+        this.repositionPinnedItem(item, sibling, isBefore);
+        return;
+    }
+
     var position = this.itemPosition(sibling, this.parentItem);
     var newPosition = (isBefore) ? position : position + 1;
 
@@ -333,6 +383,27 @@ function repositionItem(item, sibling, isBefore) {
         let store = this.getStore(this.parentItem.itemType);
         store.repositionItem(this.parentItem.itemType, this.property, this.parentItem.id, item.id, newPosition);
     }
+}
+
+/* Top-level table: dropping onto a pinned row moves the dragged item to that spot in the pinned
+   order (pinning it if it wasn't). Drops onto unpinned rows do nothing; they follow Sort By */
+function repositionPinnedItem(item, sibling, isBefore) {
+    if (!this.isPinned(sibling) || item.id == sibling.id) return;
+
+    let pinnedIDs = this.pinnedItems.map(x => x.id).filter(id => id != item.id);
+    let index = pinnedIDs.indexOf(sibling.id) + ((isBefore) ? 0 : 1);
+    pinnedIDs.splice(index, 0, item.id);
+    this.universalStore.setPinnedItems(this.itemType, pinnedIDs);
+}
+
+function togglePin(item) {
+    let pinnedIDs = this.pinnedItems.map(x => x.id);
+    if (this.isPinned(item)) {
+        pinnedIDs = pinnedIDs.filter(id => id != item.id);
+    } else {
+        pinnedIDs.push(item.id);
+    }
+    this.universalStore.setPinnedItems(this.itemType, pinnedIDs);
 }
 
 function deleteItem(id) {
@@ -363,7 +434,7 @@ function deleteItem(id) {
 
    .table {
        /* viewheight - navbar - tabstrip + toolbar */
-       max-height: calc(100vh - 64px - 42px - 32px);
+       max-height: calc(100vh - 64px - 42px - 44px);
        overflow-y: scroll;
    }
 
@@ -388,7 +459,26 @@ function deleteItem(id) {
        margin-top: -29px;
    }
 
-   .table tbody tr:hover:not(.child-row) {
+   .table tbody tr.group-row td {
+       padding: 8px 5px 4px;
+       line-height: 16px;
+       font-size: 11px;
+   }
+
+   .group-label {
+       font-weight: 600;
+       letter-spacing: .02em;
+       text-transform: uppercase;
+       color: #6C757D;
+       margin-right: 8px;
+   }
+
+   .group-count {
+       color: #ADB5BD;
+       margin-right: 4px;
+   }
+
+   .table tbody tr:hover:not(.child-row):not(.group-row) {
        background-color:#F5F5F5;
    }
 </style>

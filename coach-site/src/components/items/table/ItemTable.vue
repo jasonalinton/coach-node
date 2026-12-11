@@ -6,6 +6,7 @@
                              :searchTerm="searchTerm"
                              :property="property"
                              :selectedColumns="selectedColumns"
+                             @setCounts="$emit('setCounts', $event)"
                              @openItemForm="$emit('openItemForm', $event)"/>
         </div>
     </div>

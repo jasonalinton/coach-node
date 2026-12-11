@@ -4,7 +4,11 @@ import { getSocketConnection, deferUpdate } from './socket';
 import { replaceOrAddItem, sortAsc } from '../../utility';
 import { getTimeframeEndpoints } from '../../utility/timeUtility';
 import { postEndpoint } from '../api/api';
-import { BLURBTYPE } from '../model/constants';
+import { BLURBTYPE, ITEMTYPES } from '../model/constants';
+import { useMetricStore } from '@/store/metricStore';
+import { useGoalStore } from '@/store/goalStore';
+import { useTodoStore } from '@/store/todoStore';
+import { useRoutineStore } from '@/store/routineStore';
 
 let initialized = false;
 
@@ -132,6 +136,20 @@ export const useUniversalStore = defineStore('universal', {
             };
             return postEndpoint("Universal", "UpdateBlurb", data)
                 .then(this.onResponse);
+        },
+        /* Pins exactly these items of itemType ('metric' | 'goal' | 'todo' | 'routine'), in this order,
+           and unpins the rest. Updates the store right away; the server's socket update confirms it */
+        setPinnedItems(itemType, pinnedIDs) {
+            let stores = { metric: useMetricStore, goal: useGoalStore, todo: useTodoStore, routine: useRoutineStore };
+            let items = stores[itemType]().getItems();
+            items.forEach(item => {
+                let index = pinnedIDs.indexOf(item.id);
+                let pinPosition = (index >= 0) ? index + 1 : null;
+                if (item.pinPosition != pinPosition) item.pinPosition = pinPosition;
+            });
+
+            let idItemType = ITEMTYPES[itemType.toUpperCase()];
+            return postEndpoint("Universal", "SetPinnedItems", { idItemType, ids: pinnedIDs });
         },
         connectSocket() {
             if (!initialized) {

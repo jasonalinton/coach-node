@@ -347,7 +347,23 @@ export default {
     ul {
         list-style: none;
         padding: 0px;
+        margin: 0px;
         background-color: white;
         position: relative;
+    }
+
+    li > div {
+        align-items: center;
+        gap: 6px;
+        line-height: 26px;
+    }
+
+    li i {
+        color: #ADB5BD;
+        cursor: grab;
+    }
+
+    li .form-check-input {
+        margin: 0;
     }
 </style>

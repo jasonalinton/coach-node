@@ -4,11 +4,13 @@
                           @setColumns="selectedColumns = $event" 
                           @setSortBy="sortBy = $event"
                           @setSearchTerm="searchTerm = $event"
+                          :counts="counts"
                           @addItem="addItem"/>
         <ItemTable :itemType="itemType"
                    :sortBy="sortBy"
                    :searchTerm="searchTerm"
                    :selectedColumns="selectedColumns"
+                   @setCounts="counts = $event"
                    @setDraggedItem="draggedItem = $event"
                    @openItemForm="openItemForm"/>
         <div v-if="form.id" class="item modal fade" :id="`${form.itemType}-${form.id}-Modal`" tabindex="-1" 
@@ -50,6 +52,7 @@ export default {
             appStore: undefined,
             sortBy: null,
             searchTerm: "",
+            counts: null,
             selectedColumns: null,
             store: null,
             draggedItem: null,

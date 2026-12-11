@@ -1,16 +1,16 @@
 <template>
     <div id="items">
-        <nav id="nav-tab">
-            <div class="nav nav-tabs justify-content-between" role="tablist">
-                <button id="item-metric-tab" class="nav-link flex-fill" :class="[{ active: selectedTab == 'metric' }]" 
-                        data-bs-toggle="tab" data-bs-target="#nav-metric" type="button" role="tab" aria-controls="nav-home" aria-selected="true" @click="selectTab('metric')">Metrics</button>
-                <button id="item-goal-tab" class="nav-link flex-fill" :class="[{ active: selectedTab == 'goal' }]"
-                        data-bs-toggle="tab" data-bs-target="#nav-goal" type="button" role="tab" aria-controls="nav-goal" aria-selected="false" @click="selectTab('goal')">Goals</button>
-                <button id="item-todo-tab" class="nav-link flex-fill" :class="[{ active: selectedTab == 'todo' }]"
-                        data-bs-toggle="tab" data-bs-target="#nav-todo" type="button" role="tab" aria-controls="nav-todo" aria-selected="false" @click="selectTab('todo')">Todos</button>
-                <button id="item-routine-tab" class="nav-link flex-fill" :class="[{ active: selectedTab == 'routine' }]"
-                        data-bs-toggle="tab" data-bs-target="#nav-routine" type="button" role="tab" aria-controls="nav-routine" aria-selected="false" @click="selectTab('routine')">Routines</button>
-            </div>
+        <nav id="nav-tab" class="item-tabs" role="tablist">
+            <button v-for="tab in tabs" :key="tab.key"
+                    :id="`item-${tab.key}-tab`" class="item-tab" :class="{ active: selectedTab == tab.key }"
+                    type="button" role="tab" :aria-controls="`nav-${tab.key}`" :aria-selected="selectedTab == tab.key"
+                    @click="selectTab(tab.key)">
+                <img v-if="tab.icon" :src="`/icon/${tab.icon}`" width="18" height="18" />
+                <svg v-else width="18" height="18" viewBox="0 0 18 18">
+                    <path d="M2.5 13.5l4-4.5 3 2.5 6-7" fill="none" stroke="#2E9E6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>{{ tab.text }}</span>
+            </button>
         </nav>
         <ItemTab v-show="selectedTab == 'metric'" 
                   id="nav-metric" class="tab-pane fade" 
@@ -46,12 +46,21 @@ import ItemConfigModel from '../../config/items/item-config'
 import ItemTab from './ItemTab.vue'
 import { SELECTED_ITEM_TAB } from '../../model/appDefaults'
 
+// Metric has no icon file; it gets an inline line-chart glyph
+const tabs = [
+    { key: 'metric', text: 'Metrics', icon: null },
+    { key: 'goal', text: 'Goals', icon: 'goal-icon.png' },
+    { key: 'todo', text: 'Todos', icon: 'todo-icon.png' },
+    { key: 'routine', text: 'Routines', icon: 'routine-icon.png' },
+]
+
 export default {
   name: 'ItemTabs',
   components: { ItemTab },
   data: function() {
     return {
       appStore: undefined,
+      tabs,
       metricConfig: null,
       goalConfig: null,
       todoConfig: null,
@@ -104,5 +113,43 @@ export default {
   border-radius: 0px;
   border-bottom: 1px rgb(222, 226, 230) solid;
   background-color: #DEECF9;
+}
+</style>
+
+<style scoped>
+.item-tabs {
+  display: flex;
+  background-color: white;
+  border-bottom: 1px solid #DEE2E6;
+}
+
+.item-tab {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px 8px;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #6C757D;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.item-tab:hover:not(.active) {
+  color: #212529;
+}
+
+.item-tab.active {
+  color: #212529;
+  font-weight: 600;
+  border-bottom-color: #0D6EFD;
+}
+
+.item-tab img, .item-tab svg {
+  flex-shrink: 0;
 }
 </style>
