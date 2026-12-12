@@ -3,7 +3,7 @@ import { URL, postEndpoint } from "./api";
 export async function getBlurbsInMetric(idMetric, idTimeframe, datetime) {
     let data = { idMetric, idTimeframe, datetime }
 
-    return fetch(`${URL}/api/Universal/GetBlurbsInMetric`, {
+    return fetch(`${URL}/api/Blurb/GetBlurbsInMetric`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -24,7 +24,7 @@ export async function getBlurbsInMetric(idMetric, idTimeframe, datetime) {
 export async function getBriefingBlurbs(idTimeframe, datetime) {
     let data = { idTimeframe, datetime }
 
-    return fetch(`${URL}/api/Universal/GetBriefingBlurbs`, {
+    return fetch(`${URL}/api/Blurb/GetBriefingBlurbs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)

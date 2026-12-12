@@ -28,7 +28,7 @@ export const useUniversalStore = defineStore('universal', {
             let blurb = this.blurbs.find(x => x.id == id);
             if (!blurb) {
                 let _this = this;
-                postEndpoint("Universal", "GetBlurb", { id })
+                postEndpoint("Blurb", "GetBlurb", { id })
                     .then(response => {
                         replaceOrAddItem(response.result, _this.blurbs);
                     });
@@ -38,7 +38,7 @@ export const useUniversalStore = defineStore('universal', {
         getBlurbsWithID(ids) {
             let blurbs = this.blurbs.filter(b => ids.includes(b.id))
             if (blurbs.length != ids.length) {
-                postEndpoint("Universal", "GetBlurbsWithIDs", { ids })
+                postEndpoint("Blurb", "GetBlurbsWithIDs", { ids })
                     .then(response => {
                         response.result.forEach(blurb => {
                             replaceOrAddItem(blurb, this.blurbs);
@@ -50,7 +50,7 @@ export const useUniversalStore = defineStore('universal', {
         },
         getBlurbs(idTimeframe, datetime) {
             let _this = this;
-            postEndpoint("Universal", "GetBlurbs", { idTimeframe, datetime})
+            postEndpoint("Blurb", "GetBlurbs", { idTimeframe, datetime})
                 .then(response => {
                     response.result.forEach(blurb => {
                         replaceOrAddItem(blurb, _this.blurbs);
@@ -65,7 +65,7 @@ export const useUniversalStore = defineStore('universal', {
         },
         getBlurbsInMetric(idMetric, idTimeframe, datetime) {
             let _this = this;
-            postEndpoint("Universal", "GetBlurbsInMetric", { idMetric, idTimeframe, datetime })
+            postEndpoint("Blurb", "GetBlurbsInMetric", { idMetric, idTimeframe, datetime })
             .then(response => {
                 let blurbs = [..._this.blurbs];
                 response.result.forEach(blurb => replaceOrAddItem(blurb, blurbs));
@@ -78,7 +78,7 @@ export const useUniversalStore = defineStore('universal', {
         },
         getBriefingBlurbs(idTimeframe, datetime) {
             let _this = this;
-            postEndpoint("Universal", "GetBriefingBlurbs", { idTimeframe, datetime })
+            postEndpoint("Blurb", "GetBriefingBlurbs", { idTimeframe, datetime })
             .then(response => {
                 let blurbs = [..._this.blurbs];
                 response.result.forEach(blurb => replaceOrAddItem(blurb, blurbs));
@@ -94,7 +94,7 @@ export const useUniversalStore = defineStore('universal', {
         addBriefingBlurb(text, datetime, briefingDatetime, idBlurbType, idMetric, idTimeframe, json) {
             briefingDatetime = moment(briefingDatetime).format('YYYY-MM-DDTHH:mm:ss');
             let data = { text, json, datetime, briefingDatetime, idBlurbType, idMetric, idTimeframe };
-            return postEndpoint("Universal", "AddBriefingBlurb", data)
+            return postEndpoint("Blurb", "AddBriefingBlurb", data)
                 .then(this.onResponse);
         },
         onResponse(response) {
@@ -117,13 +117,13 @@ export const useUniversalStore = defineStore('universal', {
             });
         },
         addMetricBlurb(idMetric, datetime, text, title, json) {
-            return postEndpoint("Universal", "AddMetricBlurb", { idMetric, datetime, text, title, json })
+            return postEndpoint("Blurb", "AddMetricBlurb", { idMetric, datetime, text, title, json })
                 .then(response => response.result);
         },
         // idType: the blurb's primary type; undefined defaults to BLURBTYPE.BLURB
         addBlurb(idMappingType, typeIDs, text, title, datetime, mappings, json, idType) {
             let data = { idMappingType, idType, typeIDs, text, title, json, datetime, mappings };
-            return postEndpoint("Universal", "AddBlurb", data)
+            return postEndpoint("Blurb", "AddBlurb", data)
                 .then(this.onResponse);
         },
         // idType: the blurb's primary type (e.g. BLURBTYPE.BRIEFING/DEBRIEFING); undefined leaves it unchanged
@@ -134,7 +134,7 @@ export const useUniversalStore = defineStore('universal', {
                 typeIDs_Added, typeIDs_Removed,
                 mappings_Added, mappings_Removed, mappings_Updated
             };
-            return postEndpoint("Universal", "UpdateBlurb", data)
+            return postEndpoint("Blurb", "UpdateBlurb", data)
                 .then(this.onResponse);
         },
         /* Pins exactly these items of itemType ('metric' | 'goal' | 'todo' | 'routine'), in this order,
