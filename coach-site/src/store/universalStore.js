@@ -59,7 +59,9 @@ export const useUniversalStore = defineStore('universal', {
                 });
             let {start, end} = getTimeframeEndpoints(idTimeframe, datetime);
 
+            // Thread entries (idPrevious set) show inside their thread's root, not on their own
             return this.blurbs.filter(blurb => {
+                if (blurb.idPrevious) return false;
                 return (new Date(blurb.datetime)).getTime() >= start && (new Date(blurb.datetime)).getTime() <= end;
             });
         },
@@ -135,6 +137,16 @@ export const useUniversalStore = defineStore('universal', {
                 mappings_Added, mappings_Removed, mappings_Updated
             };
             return postEndpoint("Blurb", "UpdateBlurb", data)
+                .then(this.onResponse);
+        },
+        /* Blurb threads: adds a new blurb to the thread idBlurb is in. The server places it by datetime */
+        addThreadEntry(idBlurb, datetime, text, json) {
+            return postEndpoint("Blurb", "AddThreadEntry", { idBlurb, datetime, text, json })
+                .then(this.onResponse);
+        },
+        /* Deletes a thread entry; the server links the entries either side of it together */
+        removeThreadEntry(idBlurb) {
+            return postEndpoint("Blurb", "RemoveThreadEntry", { id: idBlurb })
                 .then(this.onResponse);
         },
         /* Pins exactly these items of itemType ('metric' | 'goal' | 'todo' | 'routine'), in this order,

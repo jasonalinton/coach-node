@@ -4,16 +4,34 @@
             {{ blurb.id }}
         </div>
         <div class="form-fields">
-            <!-- Title -->
-            <div class="field">
-                <div class="field-label"><span>Title</span></div>
-                <input class="field-input" type="text" placeholder="Enter a title..."
-                       v-model.trim="title" spellcheck="true"/>
+            <div class="title-row">
+                <!-- Title -->
+                <div class="field title-field">
+                    <div class="field-label"><span>Title</span></div>
+                    <input class="field-input" type="text" placeholder="Enter a title..."
+                           v-model.trim="title" spellcheck="true"/>
+                </div>
+                <!-- Date & time: the blurb's datetime. In a thread, saving re-sorts the thread by date -->
+                <div class="field datetime-field">
+                    <div class="field-label"><span>Date &amp; time</span></div>
+                    <input class="field-input" type="datetime-local" v-model="datetimeInput"/>
+                </div>
             </div>
             <!-- Body -->
             <div class="field">
                 <div class="field-label"><span>Body</span><span class="required">*</span></div>
                 <EditorJS class="field-editor" v-model="json" placeholder="Write your thoughts..."/>
+                <!-- Blurb thread: the blurbs after this one, each edited and saved on its own -->
+                <template v-if="isEditMode">
+                    <div v-if="threadEntries.length" class="thread-entries">
+                        <BlurbThreadEntryEditor v-for="entry in threadEntries" :key="entry.id" :entry="entry"/>
+                    </div>
+                    <BlurbThreadEntryEditor v-if="isContinuing" :idThreadBlurb="blurb.id" @close="isContinuing = false"/>
+                    <div v-else class="continue-input" @click="isContinuing = true">
+                        <span class="plus">+</span>
+                        <span>Continue this thought&hellip;</span>
+                    </div>
+                </template>
             </div>
             <!-- Types -->
             <div class="field">
@@ -128,6 +146,7 @@
 import moment from 'moment';
 import ItemMapper from '../items/form/component/ItemMapper.vue';
 import EditorJS from '../controls/input/EditorJS.vue';
+import BlurbThreadEntryEditor from './BlurbThreadEntryEditor.vue';
 import { clone, toDateString, addDay } from '../../../utility';
 import { extractPlainText, isEmptyOutputData, legacyTextToOutputData } from '../../../utility/editorjsUtility';
 import { BLURB_MAPPING_TYPE, BLURBTYPE, TIMEFRAME } from '../../model/constants';
@@ -168,7 +187,7 @@ const LOCAL_SINGLE_LEVEL_TYPES = [
 
 export default {
     name: 'BlurbForm',
-    components: { ItemMapper, EditorJS },
+    components: { ItemMapper, EditorJS, BlurbThreadEntryEditor },
     props: {
         blurb: { type: Object, default: undefined },
         datetime: { type: [String, Date], default: undefined }
@@ -187,6 +206,11 @@ export default {
 
             title: '',
             json: null,
+            // <input type="datetime-local"> value (YYYY-MM-DDTHH:mm) for the blurb's datetime
+            datetimeInput: '',
+            initialDatetimeInput: '',
+            // A new thread entry is open under the body
+            isContinuing: false,
             idType: BLURBTYPE.BLURB,
             // Explicit primary mapping type; undefined = derive from the mappings
             primaryIdMappingType: undefined,
@@ -235,6 +259,8 @@ export default {
         this.plannerStore = plannerStore.usePlannerStore();
         this.resetBriefingDate();
 
+        this.datetimeInput = moment(this.referenceDate).format('YYYY-MM-DDTHH:mm');
+        this.initialDatetimeInput = this.datetimeInput;
         this.initFromBlurb();
     },
     computed: {
@@ -242,7 +268,18 @@ export default {
             return !!this.blurb;
         },
         isValid() {
-            return !isEmptyOutputData(this.json);
+            return !isEmptyOutputData(this.json) && !!this.datetimeInput;
+        },
+        // The blurbs after this one in its thread, kept current from the store as entries are saved
+        threadEntries() {
+            if (!this.blurb) return [];
+            let current = this.universalStore?.blurbs.find(x => x.id == this.blurb.id);
+            return (current ?? this.blurb).thread || [];
+        },
+        // The chosen datetime; the original one when the field wasn't changed, so saving doesn't drop its seconds
+        selectedDatetime() {
+            if (this.datetimeInput == this.initialDatetimeInput) return this.referenceDate;
+            return moment(this.datetimeInput, 'YYYY-MM-DDTHH:mm').toDate();
         },
         canAddMapping() {
             let unusedTypes = this.selectableMappingTypes(-1);
@@ -635,7 +672,7 @@ export default {
         async save() {
             if (!this.isValid) return;
 
-            let datetime = this.referenceDate;
+            let datetime = this.selectedDatetime;
             let text = extractPlainText(this.json);
             let json = JSON.stringify(this.json);
             let typeIDs = this.selectedTypeIDs.map((id, index) => ({ id, position: index }));
@@ -735,6 +772,48 @@ export default {
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+.title-row {
+    display: flex;
+    gap: 12px;
+}
+
+.title-field {
+    flex: 1;
+    min-width: 0;
+}
+
+.datetime-field {
+    width: 220px;
+    flex-shrink: 0;
+}
+
+.thread-entries {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 4px;
+}
+
+.continue-input {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 16px;
+    background-color: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    font-size: 15px;
+    color: #9ca3af;
+    cursor: text;
+}
+
+.continue-input .plus {
+    color: #00897b;
+    font-size: 16px;
+    font-weight: 600;
 }
 
 .field-label {

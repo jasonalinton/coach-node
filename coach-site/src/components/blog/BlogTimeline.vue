@@ -59,7 +59,8 @@ export default {
         blurbIDs() {
             let blurbs = [];
             if (this.universalStore) {
-                blurbs = this.universalStore.blurbs;
+                // Thread entries show inside their thread's card, not as cards of their own
+                blurbs = this.universalStore.blurbs.filter(x => !x.idPrevious);
                 blurbs = sortDateDesc(blurbs, 'datetime');
             }
             return blurbs.map(x => x.id);

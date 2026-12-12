@@ -11,11 +11,26 @@
                     <span v-for="typeBadge in typeBadges" :key="typeBadge.id" class="badge type-badge">
                         {{ typeBadge.text }}
                     </span>
+                    <span v-if="thread.length" class="badge thread-badge">{{ thread.length + 1 }} entries</span>
                 </div>
                 <span class="date-time">{{ dateTimeDisplay }}</span>
                 <span v-if="blurb.title" class="title">{{ blurb.title }}</span>
             </div>
-            <BlurbContent class="body-text" :blurb="blurb"/>
+            <!-- Blurb thread: the root and every entry after it on one rail, each with its own time -->
+            <div v-if="thread.length" class="thread">
+                <div v-for="(entry, index) in threadEntries" :key="entry.id" class="thread-entry"
+                     :class="{ last: index == threadEntries.length - 1 }">
+                    <div class="rail">
+                        <span class="dot"></span>
+                        <span class="line"></span>
+                    </div>
+                    <div class="segment">
+                        <span class="segment-date-time">{{ entryDateTime(entry.datetime) }}</span>
+                        <BlurbContent class="body-text" :blurb="entry"/>
+                    </div>
+                </div>
+            </div>
+            <BlurbContent v-else class="body-text" :blurb="blurb"/>
         </div>
         <template v-if="mappingRows.length">
             <div class="divider"></div>
@@ -36,6 +51,7 @@
 </template>
 
 <script>
+import moment from 'moment';
 import { toShortDateTimeString } from '../../../utility/timeUtility';
 import { BLURB_MAPPING_TYPE } from '../../model/constants';
 import { toDateString } from '../../../utility';
@@ -146,8 +162,21 @@ export default {
                 .map(typeID => blurbTypes.find(x => x.id == typeID.id))
                 .filter(Boolean);
         },
+        // The blurbs after this one in its thread (from the server), in order
+        thread() {
+            return this.rawBlurb?.thread || [];
+        },
+        threadEntries() {
+            return this.rawBlurb ? [this.rawBlurb, ...this.thread] : [];
+        },
+        // A thread shows its span: first entry's date - last entry's date
         dateTimeDisplay() {
-            return this.blurb ? toShortDateTimeString(this.blurb.datetime) : '';
+            if (!this.blurb) return '';
+            if (!this.thread.length) return toShortDateTimeString(this.blurb.datetime);
+            let first = moment(this.blurb.datetime);
+            let last = moment(this.thread[this.thread.length - 1].datetime);
+            if (first.isSame(last, 'day')) return first.format('MMM D, YYYY');
+            return `${first.format(first.isSame(last, 'year') ? 'MMM D' : 'MMM D, YYYY')} \u2013 ${last.format('MMM D, YYYY')}`;
         },
         mappingRows() {
             let blurb = this.rawBlurb;
@@ -197,6 +226,9 @@ export default {
         }
     },
     methods: {
+        entryDateTime(datetime) {
+            return moment(datetime).format('MMM D \u00b7 h:mm A');
+        },
         timePairLabel(timePair) {
             if (!timePair) return '';
             let start = timePair.startAt || timePair.startTime;
@@ -281,6 +313,71 @@ export default {
 .type-badge {
     background-color: #f3f4f6;
     color: #4b5563;
+}
+
+.thread-badge {
+    background-color: #e0f2f1;
+    color: #00897b;
+}
+
+.thread {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.thread-entry {
+    display: flex;
+    gap: 12px;
+}
+
+.rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding-top: 5px;
+}
+
+.dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #9ca3af;
+    flex-shrink: 0;
+}
+
+.line {
+    flex: 1;
+    width: 2px;
+    background-color: #e5e7eb;
+}
+
+.thread-entry.last .dot {
+    background-color: #00897b;
+}
+
+.thread-entry.last .line {
+    display: none;
+}
+
+.segment {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+    padding-bottom: 24px;
+}
+
+.thread-entry.last .segment {
+    padding-bottom: 0;
+}
+
+.segment-date-time {
+    font-size: 12px;
+    font-weight: 500;
+    color: #9ca3af;
 }
 
 .date-time {
