@@ -21,8 +21,8 @@ const DEBOUNCE_MS = 300;
 const MAX_RESULTS = 100; // matches the API's limit
 
 /* Searches every blurb's title and text (all dates, not just the month shown).
- * Emits 'results' with the matching blurb IDs (thread roots, newest first) and the IDs the search newly loaded,
- * or null when the search is cleared. */
+ * Emits 'results' with the matching blurb IDs (thread roots, newest first), the IDs the search newly loaded and the
+ * searched words (for highlighting), or null when the search is cleared. */
 export default {
     name: 'BlurbSearch',
     props: {
@@ -72,10 +72,11 @@ export default {
             let requestNumber = ++this.requestNumber;
             this.hasError = false;
             try {
-                let { ids, addedIDs } = await this.universalStore.searchBlurbs(this.query.trim(), this.idMetric);
+                let query = this.query.trim();
+                let { ids, addedIDs } = await this.universalStore.searchBlurbs(query, this.idMetric);
                 if (requestNumber != this.requestNumber) return; // a newer search replaced this one
                 this.resultCount = ids.length;
-                this.$emit('results', ids, addedIDs);
+                this.$emit('results', ids, addedIDs, query.split(/\s+/));
             } catch (error) {
                 if (requestNumber != this.requestNumber) return;
                 this.hasError = true;

@@ -14,10 +14,10 @@
                     <span v-if="thread.length" class="badge thread-badge">{{ thread.length + 1 }} entries</span>
                 </div>
                 <span class="date-time">{{ dateTimeDisplay }}</span>
-                <span v-if="blurb.title" class="title">{{ blurb.title }}</span>
+                <span v-if="blurb.title" class="title" v-search-highlight="highlightTerms">{{ blurb.title }}</span>
             </div>
             <!-- Blurb thread: the root and every entry after it on one rail, each with its own time -->
-            <div v-if="thread.length" class="thread">
+            <div v-if="thread.length" class="thread" v-search-highlight="highlightTerms">
                 <div v-for="(entry, index) in threadEntries" :key="entry.id" class="thread-entry"
                      :class="{ last: index == threadEntries.length - 1 }">
                     <div class="rail">
@@ -25,12 +25,12 @@
                         <span class="line"></span>
                     </div>
                     <div class="segment">
-                        <span class="segment-date-time">{{ entryDateTime(entry.datetime) }}</span>
+                        <span class="segment-date-time" data-no-highlight>{{ entryDateTime(entry.datetime) }}</span>
                         <BlurbContent class="body-text" :blurb="entry"/>
                     </div>
                 </div>
             </div>
-            <BlurbContent v-else class="body-text" :blurb="blurb"/>
+            <BlurbContent v-else class="body-text" :blurb="blurb" v-search-highlight="highlightTerms"/>
         </div>
         <template v-if="mappingRows.length">
             <div class="divider"></div>
@@ -62,6 +62,7 @@ import iconList from '@/assets/icons/icon-list.svg';
 import iconTarget from '@/assets/icons/icon-target.svg';
 import BlurbContent from '../controls/display/BlurbContent.vue';
 import BlurbForm from './BlurbForm.vue';
+import { vSearchHighlight } from '../../../utility/searchHighlight';
 
 const MAPPING_THEMES = {
     [BLURB_MAPPING_TYPE.METRIC]: { bg: '#e0f2f1', text: '#00897b' },
@@ -86,8 +87,11 @@ const MAPPING_ICONS = {
 export default {
     name: 'BlurbTimelineCard',
     components: { BlurbContent, BlurbForm },
+    directives: { searchHighlight: vSearchHighlight },
     props: {
-        idBlurb: Number
+        idBlurb: Number,
+        /* Words to highlight in the title and text (from the timeline's search) */
+        highlightTerms: { type: Array, default: () => [] }
     },
     data: function () {
         return {

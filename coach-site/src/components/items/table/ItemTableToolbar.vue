@@ -5,8 +5,10 @@
               <circle cx="6" cy="6" r="4.3" fill="none" stroke="#6C757D" stroke-width="1.5"/>
               <path d="M9.3 9.3l3.2 3.2" stroke="#6C757D" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
-          <input type="text" :placeholder="`Search ${itemType}s`" v-model="searchTerm" />
+          <input type="text" :placeholder="`Search ${itemType}s`" v-model="searchTerm"
+                 @keydown.esc="searchTerm = ''" />
           <span v-if="searchTerm && counts" class="match-count">{{ counts.shown }} of {{ counts.total }}</span>
+          <button v-if="searchTerm" type="button" class="clear-btn" @click="searchTerm = ''" aria-label="Clear search">×</button>
       </div>
       <div class="flex-grow-1"></div>
       <div class="view-menu" ref="viewMenu">
@@ -148,6 +150,20 @@ import ItemTableColumnOptions from '../component/ItemTableColumnOptions.vue'
 
       .search input::placeholder {
           color: #6C757D;
+      }
+
+      .clear-btn {
+          border: none;
+          background: transparent;
+          color: #6C757D;
+          font-size: 18px;
+          line-height: 1;
+          padding: 0 2px;
+          cursor: pointer;
+      }
+
+      .clear-btn:hover {
+          color: #212529;
       }
 
       .match-count {

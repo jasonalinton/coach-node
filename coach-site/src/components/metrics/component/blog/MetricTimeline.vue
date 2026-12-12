@@ -19,7 +19,7 @@
                 </div>
             </div>
         </div>
-        <BlurbCard v-for="blurbID in blurbIDs" :key="blurbID" :idBlurb="blurbID"
+        <BlurbCard v-for="blurbID in blurbIDs" :key="blurbID" :idBlurb="blurbID" :highlightTerms="searchTerms"
                     class="blurb d-flex flex-column" />
     </div>
 </template>
@@ -46,6 +46,7 @@ export default {
             plannerStore: undefined,
             universalStore: undefined,
             searchIDs: null, // the search's matches; null when not searching
+            searchTerms: [], // the searched words, highlighted on the cards
             searchAddedIDs: new Set(), // blurbs only the search loaded, hidden again once it's cleared
             newPost: {
                 isShown: false,
@@ -82,8 +83,9 @@ export default {
         },
     },
     methods: {
-        onSearchResults(ids, addedIDs) {
+        onSearchResults(ids, addedIDs, terms) {
             this.searchIDs = ids;
+            this.searchTerms = ids ? (terms || []) : [];
             (addedIDs || []).forEach(id => this.searchAddedIDs.add(id));
         },
         /* A blurb the search brought in from another month: not part of the timeline once the search is cleared */

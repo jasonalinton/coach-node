@@ -278,6 +278,12 @@ function resetEventStartY() {
 
 
 <style>
+/* Search matches on blurb cards (utility/searchHighlight.js) */
+::highlight(blurb-search) {
+    background-color: #FFE58A;
+    color: inherit;
+}
+
 @import url('https://fonts.googleapis.com/css2?family=Varela+Round&display=swap');
 
 :root {

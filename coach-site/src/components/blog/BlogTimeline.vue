@@ -10,7 +10,7 @@
             <!-- New Post -->
             <BlurbForm v-else-if="newPost.isShown" :datetime="newPost.datetime"
                        @saved="onBlurbSaved" @cancel="cancelBlurb"/>
-            <BlurbCard v-for="blurbID in blurbIDs" :key="blurbID" :idBlurb="blurbID"
+            <BlurbCard v-for="blurbID in blurbIDs" :key="blurbID" :idBlurb="blurbID" :highlightTerms="searchTerms"
                        class="blurb d-flex flex-column" />
         </div>
     </div>
@@ -41,6 +41,7 @@ export default {
             requestedIterationIDs: new Set(),
             blurbs: [],
             searchIDs: null, // the search's matches; null when not searching
+            searchTerms: [], // the searched words, highlighted on the cards
             searchAddedIDs: new Set(), // blurbs only the search loaded, hidden again once it's cleared
             newPost: {
                 isShown: false,
@@ -83,8 +84,9 @@ export default {
         onNewPost,
         onBlurbSaved,
         cancelBlurb,
-        onSearchResults(ids, addedIDs) {
+        onSearchResults(ids, addedIDs, terms) {
             this.searchIDs = ids;
+            this.searchTerms = ids ? (terms || []) : [];
             (addedIDs || []).forEach(id => this.searchAddedIDs.add(id));
         },
         /* A blurb the search brought in from another month: not part of the timeline once the search is cleared */
