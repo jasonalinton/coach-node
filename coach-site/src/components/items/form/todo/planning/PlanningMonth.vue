@@ -21,8 +21,9 @@ export default {
     props: {
         month: Date,
         levels: Map,      // day key -> 1..3
-        highlighted: Set, // day keys planned by the hovered source
-        dimmed: Set,      // day keys with iterations from other sources
+        highlighted: Set, // day keys planned by the hovered schedule
+        dimmed: Set,      // day keys with iterations from other schedules
+        marked: { type: Set, default: () => new Set() } // day keys of the hovered / clicked table row
     },
     data: function() {
         return {
@@ -40,7 +41,7 @@ export default {
             let key = dayKey(date);
             return [
                 `level-${this.levels.get(key) || 0}`,
-                { today: key == this.todayKey, highlight: this.highlighted.has(key), dim: this.dimmed.has(key) }
+                { today: key == this.todayKey, highlight: this.highlighted.has(key), dim: this.dimmed.has(key), marked: this.marked.has(key) }
             ];
         }
     }
@@ -106,6 +107,12 @@ export default {
 
 .day.dim {
     opacity: .3;
+}
+
+/* The table row being hovered or opened: same ring as hovering its repeat / time pair card */
+.day.marked {
+    opacity: 1;
+    box-shadow: inset 0 0 0 1.5px #669DF6;
 }
 
 /* One month fills the width on phones */

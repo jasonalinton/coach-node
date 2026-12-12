@@ -1,5 +1,6 @@
 import moment from 'moment'
 import { repetitions, timeframes } from '../../../../../model/types'
+import { REPETITION } from '../../../../../model/constants'
 
 const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -43,10 +44,10 @@ export function repeatIDOf(iteration) {
 }
 
 /** Whether the iteration was planned by the given repeat / time pair ({ type, id }) */
-export function isFromSource(iteration, source) {
-    if (!source) return false;
-    if (source.type == "repeat") return repeatIDOf(iteration) == source.id;
-    return iteration.idTodoTimePair == source.id;
+export function isFromSchedule(iteration, schedule) {
+    if (!schedule) return false;
+    if (schedule.type == "repeat") return repeatIDOf(iteration) == schedule.id;
+    return iteration.idTodoTimePair == schedule.id;
 }
 
 export function repeatTimeframe(repeat) {
@@ -127,6 +128,76 @@ export function withDay(original, dateInput) {
     let result = original ? moment(original) : moment(day).startOf('day');
     result.year(day.year()).month(day.month()).date(day.date());
     return result.toDate();
+}
+
+/** The days a repeat or time pair covers: { start, end } (start of day, either may be undefined for open-ended) */
+export function scheduleRange(schedule) {
+    if (!schedule?.item) return {};
+    let item = schedule.item;
+    if (schedule.type == "repeat") {
+        return {
+            start: item.startDate ? moment(item.startDate, "YYYY-MM-DD").toDate() : undefined,
+            end: item.endDate ? moment(item.endDate, "YYYY-MM-DD").toDate() : undefined
+        };
+    }
+    let day = time => time?.dateTime ? moment(time.dateTime).startOf('day').toDate() : undefined;
+    return { start: day(item.startTime), end: day(item.endTime) };
+}
+
+/** "before" / "after" when the day falls outside the range, otherwise undefined */
+export function outsideRange(date, range) {
+    if (!date || !range) return undefined;
+    if (range.start && moment(date).isBefore(range.start, 'day')) return "before";
+    if (range.end && moment(date).isAfter(range.end, 'day')) return "after";
+    return undefined;
+}
+
+/** Why an iteration is flagged, e.g. "After repeat ends" */
+export function outsideRangeText(side, scheduleType) {
+    if (!side) return undefined;
+    if (scheduleType == "repeat") return (side == "after") ? "After repeat ends" : "Before repeat starts";
+    return (side == "after") ? "After time pair ends" : "Before time pair starts";
+}
+
+/** Human range, e.g. "Sep 7 – Dec 18, 2026", "Since Sep 7, 2026" */
+export function rangeText(range) {
+    let format = date => moment(date).format("ddd MMM D, YYYY");
+    if (range.start && range.end) return `${moment(range.start).format("MMM D")} – ${format(range.end)}`;
+    if (range.start) return `Since ${format(range.start)}`;
+    if (range.end) return `Until ${format(range.end)}`;
+    return undefined;
+}
+
+/** Whether the repeat lands on set days (daily, or weekly on chosen days), so its days can be listed */
+export function hasRepeatDays(repeat) {
+    if (repeat?.idTimeframe == REPETITION.DAILY) return true;
+    return repeat?.idTimeframe == REPETITION.WEEKLY && repeat.dayIndecies?.length > 0;
+}
+
+/** Whether the repeat lands on the day: daily every `interval` days, weekly on its days every `interval` weeks.
+ *  Ignores the repeat's start/end dates (see scheduleRange) */
+export function isRepeatDay(repeat, date) {
+    let interval = Math.max(1, repeat.interval || 1);
+    let day = moment(date).startOf('day');
+    let anchor = repeat.startDate ? moment(repeat.startDate, "YYYY-MM-DD") : undefined;
+    if (repeat.idTimeframe == REPETITION.DAILY) {
+        return !anchor || day.diff(anchor, 'days') % interval == 0;
+    }
+    if (repeat.idTimeframe == REPETITION.WEEKLY && repeat.dayIndecies?.length) {
+        if (!repeat.dayIndecies.includes(day.day() + 1)) return false; // dayIndecies: 1 = Sunday
+        return !anchor || day.clone().startOf('week').diff(anchor.clone().startOf('week'), 'weeks') % interval == 0;
+    }
+    return false;
+}
+
+/** The repeat's days from `from` through `to`, inside its range */
+export function repeatDaysBetween(repeat, from, to, range) {
+    let days = [];
+    if (!hasRepeatDays(repeat) || !from || !to) return days;
+    for (let day = moment(from).startOf('day'); day.isSameOrBefore(to, 'day'); day.add(1, 'day')) {
+        if (!outsideRange(day, range) && isRepeatDay(repeat, day)) days.push(day.toDate());
+    }
+    return days;
 }
 
 /** Sunday-first weeks covering the month */

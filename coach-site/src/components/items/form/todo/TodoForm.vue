@@ -65,7 +65,8 @@
                         class="form-tab" :class="{ active: tab == tabOption.id }" :aria-selected="tab == tabOption.id"
                         @click="tab = tabOption.id">{{ tabOption.text }}</button>
             </div>
-            <TodoPlanning v-if="tab == 'planning'" :todo="todo" :repeats="repeats.value" :timePairs="timePairs.value"/>
+            <TodoPlanning v-if="tab == 'planning'" :todo="todo" :repeats="repeats.value" :timePairs="timePairs.value"
+                          @saveRepeat="saveRepeat"/>
             <div v-if="tab == 'blurbs'" class="form-body pt-2">
                 <BlurbNotes :blurbs="blurbs" :exclude="ownBlurbLink"
                     @addBlurb="addBlurb($event)" @saveBlurb="updateBlurb($event)" />

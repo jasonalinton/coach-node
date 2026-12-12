@@ -281,6 +281,31 @@ export const useIterationStore = defineStore('iteration', {
                 return response?.result;
             });
         },
+        /** Loads every dated iteration of a todo into the store (its Planning tab). Resolves to them, newest first */
+        getTodoIterations(idTodo) {
+            return postEndpoint("Todo", "GetTodoIterations", { idTodo })
+            .then(response => {
+                if (!response?.status?.success) return;
+                let iterations = [...this.iterations];
+                response.result.forEach(iteration => replaceOrAddItem(iteration, iterations));
+                this.iterations = sortAsc(iterations);
+                return response.result;
+            });
+        },
+        /** Adds iterations of a todo to one of its schedules (a repeat or time pair), completed when their time has passed.
+         *  planned: [{ startAt, endAt, completedAt, idEvent | newEvent: { text, startAt, endAt, isAllDay } }]; new events are
+         *  created in the same request. Resolves to the new iterations (with their eventID) */
+        addIterationsToSchedule(idTodo, { idRepeat, idTimePair }, text, points, planned) {
+            let data = { idTodo, idRepeat, idTimePair, text, points, iterations: planned };
+            return postEndpoint("Todo", "AddIterationsToSchedule", data)
+            .then(response => {
+                if (!response?.status?.success) return;
+                let iterations = [...this.iterations];
+                response.result.forEach(iteration => replaceOrAddItem(iteration, iterations));
+                this.iterations = sortAsc(iterations);
+                return response.result;
+            });
+        },
         deleteIteration(iterationID) {
             return postEndpoint("Planner", "DeleteIteration", { iterationID })
             .then(response => response.result);

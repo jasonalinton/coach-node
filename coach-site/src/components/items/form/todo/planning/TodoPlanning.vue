@@ -12,6 +12,7 @@
                     <span class="range wide">{{ rangeTitle }}</span>
                     <span class="range narrow">{{ middleMonthTitle }}</span>
                     <button type="button" class="nav" aria-label="Next month" @click="shiftRange(1)">›</button>
+                    <button type="button" class="form-btn outline sm today-btn" :disabled="isRangeOnToday" @click="goToToday">Today</button>
                     <span class="flex-grow-1"></span>
                     <label class="show-missed d-flex flex-row align-items-center">
                         Show missed
@@ -23,35 +24,33 @@
                 </div>
                 <div class="months d-flex flex-row">
                     <PlanningMonth v-for="(month, index) in months" :key="+month" :class="`month-${index}`"
-                                   :month="month" :levels="heat.levels" :highlighted="heat.highlighted" :dimmed="heat.dimmed"/>
+                                   :month="month" :levels="heat.levels" :highlighted="heat.highlighted" :dimmed="heat.dimmed"
+                                   :marked="markedDays"/>
                 </div>
             </section>
             <!-- Repeats + time pairs -->
-            <section class="sources d-flex flex-column">
-                <div class="source-group d-flex flex-column">
+            <section class="schedules d-flex flex-column">
+                <div class="schedule-group d-flex flex-column">
                     <div class="section-head">
                         <span>Repetition</span>
                         <hr/>
                     </div>
-                    <PlanningSourceCard v-for="source in repeatSources" :key="source.key"
-                                        kind="Repeat" :lines="source.lines" :statuses="statusesFor(source)"
-                                        :isSelected="isSelectedSource(source)"
-                                        @hover="hoverSource(source, $event)" @toggle="toggleSource(source)"/>
-                    <span v-if="!repeatSources.length" class="empty">No repeats in this range</span>
-                    <span v-if="hiddenRepeatCount" class="empty">
-                        {{ hiddenRepeatCount }} {{ hiddenRepeatCount == 1 ? 'repeat' : 'repeats' }} outside these months hidden
-                    </span>
+                    <PlanningScheduleCard v-for="schedule in repeatSchedules" :key="schedule.key" :ref="el => setCardRef(schedule.key, el)"
+                                        kind="Repeat" :lines="schedule.lines" :statuses="statusesFor(schedule)"
+                                        :outsideCount="outsideCountFor(schedule)" :isSelected="isSelectedSchedule(schedule)" :isMarked="markedScheduleKeys.has(schedule.key)"
+                                        @hover="hoverSchedule(schedule, $event)" @toggle="toggleSchedule(schedule)" @add="openAdd(schedule, $event)"/>
+                    <span v-if="!repeatSchedules.length" class="empty">No repeats</span>
                 </div>
-                <div class="source-group d-flex flex-column">
+                <div class="schedule-group d-flex flex-column">
                     <div class="section-head">
                         <span>Time</span>
                         <hr/>
                     </div>
-                    <PlanningSourceCard v-for="source in timePairSources" :key="source.key"
-                                        kind="Time pair" :lines="source.lines" :statuses="statusesFor(source)"
-                                        :isSelected="isSelectedSource(source)"
-                                        @hover="hoverSource(source, $event)" @toggle="toggleSource(source)"/>
-                    <span v-if="!timePairSources.length" class="empty">No time pairs</span>
+                    <PlanningScheduleCard v-for="schedule in timePairSchedules" :key="schedule.key" :ref="el => setCardRef(schedule.key, el)"
+                                        kind="Time pair" :lines="schedule.lines" :statuses="statusesFor(schedule)"
+                                        :outsideCount="outsideCountFor(schedule)" :isSelected="isSelectedSchedule(schedule)" :isMarked="markedScheduleKeys.has(schedule.key)"
+                                        @hover="hoverSchedule(schedule, $event)" @toggle="toggleSchedule(schedule)" @add="openAdd(schedule, $event)"/>
+                    <span v-if="!timePairSchedules.length" class="empty">No time pairs</span>
                 </div>
             </section>
         </div>
@@ -89,10 +88,16 @@
                 <button type="button" class="link clear" aria-label="Clear selection" @click="clearSelection">✕</button>
             </div>
             <div v-else class="summary d-flex flex-row align-items-center">
-                <button v-if="selectedSource" type="button" class="filter-chip" @click="selectedSource = undefined">
-                    {{ selectedSourceLabel }} <span aria-hidden="true">✕</span>
+                <button v-if="selectedSchedule" type="button" class="filter-chip" @click="selectedSchedule = undefined">
+                    {{ selectedScheduleLabel }} <span aria-hidden="true">✕</span>
                 </button>
                 <span>{{ summary }}</span>
+                <span class="flex-grow-1"></span>
+                <button type="button" class="table-settings d-flex flex-row align-items-center" ref="settingsButton"
+                        :class="{ open: isSettingsOpen }" @click="openSettings">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 10.2a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4z" stroke="currentColor" stroke-width="1.3"/><path d="M13 8c0-.4 0-.7-.1-1l1.4-1.1-1.4-2.4-1.7.6c-.5-.4-1-.7-1.6-.9L9.3 1.5H6.7l-.3 1.7c-.6.2-1.1.5-1.6.9l-1.7-.6-1.4 2.4L3.1 7c-.1.3-.1.6-.1 1s0 .7.1 1l-1.4 1.1 1.4 2.4 1.7-.6c.5.4 1 .7 1.6.9l.3 1.7h2.6l.3-1.7c.6-.2 1.1-.5 1.6-.9l1.7.6 1.4-2.4L12.9 9c.1-.3.1-.6.1-1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+                    Last {{ tableSettings.monthsBack }} {{ tableSettings.monthsBack == 1 ? 'month' : 'months' }} · max {{ tableSettings.maxCount }}
+                </button>
             </div>
 
             <!-- Table (wider screens) -->
@@ -106,7 +111,7 @@
                         <th class="planned">Planned</th>
                         <th class="text">Text</th>
                         <th class="window">Window</th>
-                        <th class="source">Source</th>
+                        <th class="schedule">Schedule</th>
                         <th class="points">Points</th>
                         <th class="status">Status</th>
                         <th class="completed">Completed</th>
@@ -121,7 +126,7 @@
                             <td class="planned"><input class="control" type="date" v-model="editing.planned"/></td>
                             <td class="text"><input class="control" type="text" v-model="editing.text" ref="editText" spellcheck="true"/></td>
                             <td class="window"><input class="control" type="date" v-model="editing.windowEnd" :min="editing.planned"/></td>
-                            <td class="source">{{ row.sourceLabel }}</td>
+                            <td class="schedule" :class="{ outside: row.outsideText }" :title="row.scheduleLabel">{{ row.scheduleText }}</td>
                             <td class="points"><input class="control" type="number" min="0" v-model="editing.points"/></td>
                             <td class="status">
                                 <select class="control" v-model="editing.status">
@@ -138,12 +143,13 @@
                                 <button type="button" class="icon" aria-label="Cancel" @click="cancelEdit">✕</button>
                             </td>
                         </tr>
-                        <tr v-else :class="[rowState(row), { selected: isSelected(row), open: isOpenInPanel(row) }]" @click="openInPanel(row)">
+                        <tr v-else :class="[rowState(row), { selected: isSelected(row), open: isOpenInPanel(row), added: addedIDs.has(row.id) }]"
+                            @click="openInPanel(row)" @mouseenter="hoveredRowID = row.id" @mouseleave="hoveredRowID = undefined">
                             <td class="select" @click.stop><input type="checkbox" class="form-check-input" :checked="isSelected(row)" @change="toggleSelect(row.id)"/></td>
                             <td class="planned">{{ row.plannedText }}</td>
                             <td class="text" :title="row.iteration.text">{{ row.iteration.text }}</td>
                             <td class="window">{{ row.windowText }}</td>
-                            <td class="source">{{ row.sourceLabel }}</td>
+                            <td class="schedule" :class="{ outside: row.outsideText }" :title="row.scheduleLabel">{{ row.scheduleText }}</td>
                             <td class="points">{{ row.iteration.points ?? '—' }}</td>
                             <td class="status"><span class="status-pill" :class="row.status">{{ statusText[row.status] }}</span></td>
                             <td class="completed">{{ row.completedText }}</td>
@@ -170,16 +176,23 @@
                             <span class="status-pill" :class="row.status">{{ statusText[row.status] }}</span>
                         </div>
                         <span class="text">{{ row.iteration.text }}</span>
-                        <span class="meta">{{ row.metaText }}</span>
+                        <span class="meta" :class="{ outside: row.outsideText }">{{ row.metaText }}</span>
                     </div>
                 </div>
             </div>
 
-            <div class="table-foot d-flex flex-row">
-                <span v-if="!visibleRows.length">Nothing planned for this todo in {{ rangeTitle }}</span>
+            <div class="table-foot d-flex flex-row flex-wrap">
+                <span v-if="table.isLoading && !visibleRows.length">Loading…</span>
+                <span v-else-if="table.error" class="load-error">
+                    Couldn't load this todo's iterations. The table only shows what's already loaded.
+                    <button type="button" class="link" @click="loadTable()">Retry</button>
+                </span>
+                <span v-else-if="!visibleRows.length">Nothing planned for this todo</span>
                 <template v-else>
-                    <span>Showing {{ shownRows.length }} of {{ visibleRows.length }}</span>
-                    <button v-if="shownRows.length < visibleRows.length" type="button" class="link" @click="showAll = true">Show all</button>
+                    <span>{{ footText }}</span>
+                    <button v-if="tableWindow.hiddenCount" type="button" class="link" @click="table.extra += tableSettings.maxCount">
+                        Show {{ Math.min(tableSettings.maxCount, tableWindow.hiddenCount) }} more
+                    </button>
                 </template>
             </div>
         </section>
@@ -206,41 +219,77 @@
         <DayPickerPopover v-if="reschedule.isOpen" :anchor="reschedule.anchor" placement="below"
                           title="Move to…" hint="Earliest selected moves here; the rest keep their spacing"
                           @pick="rescheduleSelected" @close="reschedule.isOpen = false"/>
+        <AddIterationPopover v-if="adding && addingSchedule" :todo="todo" :schedule="addingSchedule" :anchor="adding.anchor"
+                             @added="onAdded" @close="adding = undefined" @extendRepeat="extendRepeat(addingSchedule, $event)"/>
+        <TableSettingsPopover v-if="isSettingsOpen" :settings="tableSettings" :anchor="settingsAnchor"
+                              @save="saveTableSettings" @close="isSettingsOpen = false"/>
+        <div v-if="toast" class="toast-bar d-flex flex-row align-items-center" role="status">
+            <span>{{ toast.text }}</span>
+            <button type="button" class="link" @click="undoAdded">Undo</button>
+        </div>
     </div>
 </template>
 
 <script>
 import moment from 'moment'
 import PlanningMonth from './PlanningMonth.vue'
-import PlanningSourceCard from './PlanningSourceCard.vue'
+import PlanningScheduleCard from './PlanningScheduleCard.vue'
 import IterationEditSheet from './IterationEditSheet.vue'
+import AddIterationPopover from './AddIterationPopover.vue'
+import TableSettingsPopover from './TableSettingsPopover.vue'
 import DayPickerPopover from '../../component/DayPickerPopover.vue'
 import { ITERATION_ACTION } from '../../../../../model/constants'
 import { timeModelToString } from '../../../../../../utility/timeUtility'
-import { STATUS, STATUS_TEXT, toDate, dayKey, iterationStatus, iterationPoints, isFromSource, repeatLines,
-         repeatLabel, repeatIDOf, repeatOverlaps, repeatDates, timePairTimeframe, timePairLabel, formatPlanned, formatWindow, formatDateTime,
-         toDateInput, toDateTimeInput, withDay } from './planningUtility'
+import { STATUS, STATUS_TEXT, toDate, dayKey, iterationStatus, iterationPoints, isFromSchedule, repeatLines,
+         repeatLabel, repeatDates, timePairTimeframe, timePairLabel, formatPlanned, formatWindow, formatDateTime,
+         toDateInput, toDateTimeInput, withDay, scheduleRange, outsideRange, outsideRangeText } from './planningUtility'
 
-const ROW_LIMIT = 8;
 const isPhone = () => window.matchMedia('(max-width: 575.98px)').matches;
+/* The heat map's three months: last month, this month and next month */
+const defaultRangeStart = () => moment().subtract(1, 'month').startOf('month').toDate();
+
+/* The iteration table's limits, shared by every todo's Planning tab */
+const TABLE_SETTINGS_KEY = 'todo-planning-table';
+const DEFAULT_TABLE_SETTINGS = { monthsBack: 12, maxCount: 100, includeUpcoming: true };
+const TOAST_MS = 8000;
+
+function loadTableSettings() {
+    try {
+        return { ...DEFAULT_TABLE_SETTINGS, ...JSON.parse(localStorage.getItem(TABLE_SETTINGS_KEY) || '{}') };
+    } catch {
+        return { ...DEFAULT_TABLE_SETTINGS };
+    }
+}
 
 export default {
     name: 'TodoPlanning',
-    components: { PlanningMonth, PlanningSourceCard, IterationEditSheet, DayPickerPopover },
+    components: { PlanningMonth, PlanningScheduleCard, IterationEditSheet, AddIterationPopover, TableSettingsPopover, DayPickerPopover },
     props: {
         todo: Object,
         repeats: Array,
         timePairs: Array
     },
+    emits: ['saveRepeat'],
     data: function() {
         return {
             iterationStore: undefined,
             appStore: undefined,
-            rangeStart: moment().subtract(1, 'month').startOf('month').toDate(),
+            todoStore: undefined,
+            eventStore: undefined,
+            rangeStart: defaultRangeStart(),
             now: new Date(),
-            hoveredSource: undefined,
-            selectedSource: undefined,
-            showAll: false,
+            hoveredSchedule: undefined,
+            hoveredRowID: undefined, // table row under the mouse, marked on the heat map
+            selectedSchedule: undefined,
+            // Iteration table: loaded through GetTodoIterations; rows start at `from` (older ones aren't loaded)
+            tableSettings: loadTableSettings(),
+            // Every iteration of the todo is loaded; the settings only limit what the table shows. extra = rows added by "Show more"
+            table: { isLoading: false, error: false, extra: 0, request: 0 },
+            isSettingsOpen: false,
+            settingsAnchor: undefined,
+            adding: undefined, // { key: schedule key, anchor: button rect }
+            addedIDs: new Set(), // just-added iterations, highlighted until the toast goes
+            toast: undefined,    // { text, iterationIDs, eventIDs }
             selectedIDs: [],
             selecting: false, // phones: long-press selection mode
             editing: undefined,
@@ -253,12 +302,20 @@ export default {
             longPress: { timer: undefined, fired: false }
         }
     },
+    beforeCreate() {
+        this.cardRefs = new Map(); // schedule key -> PlanningScheduleCard, not reactive
+    },
     created: async function() {
         let iterationStore = await import(`@/store/iterationStore`);
         this.iterationStore = iterationStore.useIterationStore();
         let appStore = await import(`@/store/appStore`);
         this.appStore = appStore.useAppStore();
+        let todoStore = await import(`@/store/todoStore`);
+        this.todoStore = todoStore.useTodoStore();
+        let eventStore = await import(`@/store/eventStore`);
+        this.eventStore = eventStore.useEventStore();
         this.loadRange();
+        this.loadTable();
     },
     computed: {
         months() {
@@ -273,41 +330,31 @@ export default {
                 ? `${start.format("MMM")} – ${end.format("MMM YYYY")}`
                 : `${start.format("MMM YYYY")} – ${end.format("MMM YYYY")}`;
         },
+        isRangeOnToday() {
+            return +this.rangeStart == +defaultRangeStart();
+        },
         middleMonthTitle() {
             return moment(this.months[1]).format("MMM YYYY");
         },
-        /* Repeats running during the visible months, or that planned something in them (older repeats are hidden) */
-        repeatSources() {
+        /* Every repeat of the todo, whatever months the heat map shows */
+        repeatSchedules() {
             return (this.repeats || []).filter(x => x.id > 0)
-                .filter(repeat => repeatOverlaps(repeat, this.rangeStart, this.rangeEnd) || this.planned.repeatIDs.has(repeat.id))
                 .map(repeat => ({
-                    key: `repeat-${repeat.id}`, type: 'repeat', id: repeat.id,
+                    key: `repeat-${repeat.id}`, type: 'repeat', id: repeat.id, item: repeat,
                     lines: [...repeatLines(repeat), repeatDates(repeat)].filter(x => x), label: repeatLabel(repeat)
                 }));
         },
-        hiddenRepeatCount() {
-            return (this.repeats || []).filter(x => x.id > 0).length - this.repeatSources.length;
-        },
-        /* Repeat / time pair ids that have iterations in the visible months */
-        planned() {
-            let repeatIDs = new Set(), timePairIDs = new Set();
-            this.rangeIterations.forEach(({ iteration }) => {
-                if (repeatIDOf(iteration)) repeatIDs.add(repeatIDOf(iteration));
-                if (iteration.idTodoTimePair) timePairIDs.add(iteration.idTodoTimePair);
-            });
-            return { repeatIDs, timePairIDs };
-        },
-        timePairSources() {
+        timePairSchedules() {
             return (this.timePairs || []).filter(x => x.id > 0).map(timePair => ({
-                key: `timePair-${timePair.id}`, type: 'timePair', id: timePair.id,
+                key: `timePair-${timePair.id}`, type: 'timePair', id: timePair.id, item: timePair,
                 lines: [timePairTimeframe(timePair),
                         timePair.startTime ? `Start ${timeModelToString(timePair.startTime)}` : null,
                         timePair.endTime ? `End ${timeModelToString(timePair.endTime)}` : null].filter(x => x),
                 label: timePairLabel(timePair)
             }));
         },
-        sources() {
-            return [...this.repeatSources, ...this.timePairSources];
+        schedules() {
+            return [...this.repeatSchedules, ...this.timePairSchedules];
         },
         /* This todo's iterations planned in the visible months, newest first */
         rangeIterations() {
@@ -319,54 +366,103 @@ export default {
                 .filter(x => +x.startAt >= start && +x.startAt <= end)
                 .sort((a, b) => b.startAt - a.startAt);
         },
+        /* Rows for the iterations in the heat map's months (heat map + card statuses) */
         rows() {
-            return this.rangeIterations.map(({ iteration, startAt, endAt }) => {
-                    let source = this.sources.find(s => isFromSource(iteration, s));
-                    let status = iterationStatus(iteration, this.now);
-                    let doneAt = toDate(iteration.completedAt) || toDate(iteration.attemptedAt);
-                    let sourceLabel = source ? source.label : '—';
-                    return {
-                        id: iteration.id, iteration, startAt, endAt, source, status, sourceLabel,
-                        plannedText: formatPlanned(startAt),
-                        windowText: formatWindow(startAt, endAt),
-                        completedText: iteration.completedAt ? formatDateTime(doneAt) : '—',
-                        metaText: [sourceLabel, `${iteration.points ?? '—'} pts`, doneAt ? formatDateTime(doneAt) : null]
-                            .filter(x => x).join(' · ')
-                    };
-                });
+            return this.rangeIterations.map(entry => this.toRow(entry));
+        },
+        /* This todo's dated iterations, newest first */
+        todoIterations() {
+            if (!this.iterationStore || !this.todo) return [];
+            return this.iterationStore.getIterationsForTodo(this.todo.id)
+                .filter(x => x.id > 0 && x.startAt)
+                .map(iteration => ({ iteration, startAt: toDate(iteration.startAt), endAt: toDate(iteration.endAt) }))
+                .sort((a, b) => b.startAt - a.startAt);
+        },
+        /** What the table shows: upcoming iterations, then past ones from the last N months, at most N of them (whichever
+         *  is fewer); "Show more" adds older ones N at a time. Anything just added is always shown */
+        tableWindow() {
+            let today = +moment().startOf('day');
+            let { monthsBack, maxCount, includeUpcoming } = this.tableSettings;
+            let cutoff = +moment(today).subtract(monthsBack, 'months');
+            let all = this.todoIterations; // newest first
+            let limited = (includeUpcoming) ? all.filter(x => +x.startAt < today) : all;
+            let base = Math.min(limited.filter(x => +x.startAt >= cutoff).length, maxCount);
+            let shown = limited.slice(0, base + this.table.extra);
+            let entries = (includeUpcoming) ? [...all.filter(x => +x.startAt >= today), ...shown] : shown;
+            let ids = new Set(entries.map(x => x.iteration.id));
+            let added = all.filter(x => this.addedIDs.has(x.iteration.id) && !ids.has(x.iteration.id));
+            return {
+                entries: [...entries, ...added].sort((a, b) => b.startAt - a.startAt),
+                hiddenCount: limited.length - shown.length,
+                oldest: shown.length ? shown[shown.length - 1].startAt : undefined
+            };
+        },
+        tableRows() {
+            return this.tableWindow.entries.map(entry => this.toRow(entry));
         },
         visibleRows() {
-            if (!this.selectedSource) return this.rows;
-            return this.rows.filter(row => isFromSource(row.iteration, this.selectedSource));
+            if (!this.selectedSchedule) return this.tableRows;
+            return this.tableRows.filter(row => isFromSchedule(row.iteration, this.selectedSchedule));
         },
         shownRows() {
-            return (this.showAll) ? this.visibleRows : this.visibleRows.slice(0, ROW_LIMIT);
+            return this.visibleRows;
         },
+        footText() {
+            let shown = this.visibleRows.length;
+            let total = this.todoIterations.length;
+            let text = (this.selectedSchedule) ? `Showing ${shown} for this ${this.selectedSchedule.type == 'repeat' ? 'repeat' : 'time pair'}`
+                                             : `Showing ${shown} of ${total}`;
+            if (this.tableWindow.hiddenCount && this.tableWindow.oldest) text += ` · back to ${moment(this.tableWindow.oldest).format("MMM D, YYYY")}`;
+            return text;
+        },
+        /** The hovered row and the row open in the item panel: their days and cards are marked */
+        markedRows() {
+            return this.tableRows.filter(row => row.id == this.hoveredRowID || this.isOpenInPanel(row));
+        },
+        markedScheduleKeys() {
+            return new Set(this.markedRows.filter(row => row.schedule).map(row => row.schedule.key));
+        },
+        /** Days the marked rows cover (planned day through window end) */
+        markedDays() {
+            let days = new Set();
+            this.markedRows.forEach(row => {
+                let end = row.endAt && row.endAt > row.startAt ? row.endAt : row.startAt;
+                for (let day = moment(row.startAt); day.isSameOrBefore(end, 'day'); day.add(1, 'day')) days.add(dayKey(day));
+            });
+            return days;
+        },
+        addingSchedule() {
+            return this.adding ? this.schedules.find(x => x.key == this.adding.key) : undefined;
+        },
+        /* Counts across every iteration (of the selected repeat / time pair), not only the loaded ones */
         summary() {
-            let parts = [`${this.visibleRows.length} planned`];
+            let iterations = this.todoIterations.filter(x => !this.selectedSchedule || isFromSchedule(x.iteration, this.selectedSchedule));
+            let statuses = iterations.map(x => iterationStatus(x.iteration, this.now));
+            let parts = [`${iterations.length} planned`];
             [STATUS.DONE, STATUS.ATTEMPTED, STATUS.MISSED, STATUS.UPCOMING].forEach(status => {
-                let count = this.visibleRows.filter(x => x.status == status).length;
+                let count = statuses.filter(x => x == status).length;
                 if (count) parts.push(`${count} ${STATUS_TEXT[status].toLowerCase()}`);
             });
             return parts.join(' · ');
         },
-        selectedSourceLabel() {
-            return this.sources.find(x => this.isSelectedSource(x))?.label;
+        selectedScheduleLabel() {
+            return this.schedules.find(x => this.isSelectedSchedule(x))?.label;
         },
         /* Day shading = total points planned that day, in 3 steps relative to the busiest day */
         heat() {
             let points = new Map(), fromHovered = new Set();
-            let rows = (this.showMissed) ? this.visibleRows : this.visibleRows.filter(row => row.status != STATUS.MISSED);
+            let rangeRows = (this.selectedSchedule) ? this.rows.filter(row => isFromSchedule(row.iteration, this.selectedSchedule)) : this.rows;
+            let rows = (this.showMissed) ? rangeRows : rangeRows.filter(row => row.status != STATUS.MISSED);
             rows.forEach(row => {
                 let key = dayKey(row.startAt);
                 points.set(key, (points.get(key) || 0) + iterationPoints(row.iteration, this.todo));
-                if (this.hoveredSource && isFromSource(row.iteration, this.hoveredSource)) fromHovered.add(key);
+                if (this.hoveredSchedule && isFromSchedule(row.iteration, this.hoveredSchedule)) fromHovered.add(key);
             });
             let max = Math.max(0, ...points.values());
             let levels = new Map(), highlighted = new Set(), dimmed = new Set();
             points.forEach((total, key) => {
                 if (total > 0) levels.set(key, Math.min(3, Math.ceil(total / max * 3)));
-                if (this.hoveredSource) (fromHovered.has(key) ? highlighted : dimmed).add(key);
+                if (this.hoveredSchedule) (fromHovered.has(key) ? highlighted : dimmed).add(key);
             });
             return { levels, highlighted, dimmed };
         },
@@ -380,8 +476,8 @@ export default {
             return this.bulk.text.trim() != '' || this.bulk.status != '' || this.bulk.points !== '';
         },
         editingSubtitle() {
-            let row = this.rows.find(x => x.id == this.editing?.id);
-            return row?.source ? row.sourceLabel : undefined;
+            let row = this.tableRows.find(x => x.id == this.editing?.id);
+            return row?.schedule ? row.scheduleLabel : undefined;
         }
     },
     methods: {
@@ -392,27 +488,128 @@ export default {
         shiftRange(count) {
             this.rangeStart = moment(this.rangeStart).add(count, 'month').toDate();
         },
-        statusesFor(source) {
-            return this.rows.filter(row => isFromSource(row.iteration, source)).map(row => row.status);
+        goToToday() {
+            this.rangeStart = defaultRangeStart();
         },
-        isSelectedSource(source) {
-            return this.selectedSource?.type == source.type && this.selectedSource?.id == source.id;
+        toRow({ iteration, startAt, endAt }) {
+            let schedule = this.schedules.find(s => isFromSchedule(iteration, s));
+            let status = iterationStatus(iteration, this.now);
+            let doneAt = toDate(iteration.completedAt) || toDate(iteration.attemptedAt);
+            let scheduleLabel = schedule ? schedule.label : '—';
+            // Iterations can be planned outside their repeat's / time pair's range; flag them
+            let outsideText = schedule ? outsideRangeText(outsideRange(startAt, scheduleRange(schedule)), schedule.type) : undefined;
+            let scheduleText = outsideText ? `⚠ ${outsideText}` : scheduleLabel;
+            return {
+                id: iteration.id, iteration, startAt, endAt, schedule, status, scheduleLabel, scheduleText, outsideText,
+                plannedText: formatPlanned(startAt),
+                windowText: formatWindow(startAt, endAt),
+                completedText: iteration.completedAt ? formatDateTime(doneAt) : '—',
+                metaText: [scheduleText, `${iteration.points ?? '—'} pts`, doneAt ? formatDateTime(doneAt) : null]
+                    .filter(x => x).join(' · ')
+            };
         },
-        hoverSource(source, isHovered) {
-            this.hoveredSource = (isHovered) ? source : undefined;
+        outsideCountFor(schedule) {
+            let range = scheduleRange(schedule);
+            return this.todoIterations.filter(x => isFromSchedule(x.iteration, schedule) && outsideRange(x.startAt, range)).length;
         },
-        toggleSource(source) {
-            this.selectedSource = this.isSelectedSource(source) ? undefined : { type: source.type, id: source.id };
-            this.showAll = false;
+
+        /* Loads every iteration of the todo into the store, so the table, cards and counts all see them */
+        async loadTable() {
+            if (!this.iterationStore || !this.todo) return;
+            let request = ++this.table.request;
+            Object.assign(this.table, { isLoading: true, error: false, extra: 0 });
+            let iterations = await this.iterationStore.getTodoIterations(this.todo.id);
+            if (request != this.table.request) return; // a newer load, e.g. for another todo, took over
+            this.table.isLoading = false;
+            if (!iterations) this.table.error = true;
+        },
+        openSettings() {
+            this.settingsAnchor = this.$refs.settingsButton?.getBoundingClientRect();
+            this.isSettingsOpen = true;
+        },
+        saveTableSettings(settings) {
+            this.tableSettings = settings;
+            localStorage.setItem(TABLE_SETTINGS_KEY, JSON.stringify(settings));
+            this.isSettingsOpen = false;
+            this.table.extra = 0;
+        },
+
+        /* Adding iterations to a repeat / time pair */
+        openAdd(schedule, anchor) {
+            this.adding = { key: schedule.key, anchor };
+        },
+        onAdded({ iterations, eventIDs }) {
+            let schedule = this.addingSchedule;
+            this.adding = undefined;
+            let iterationIDs = iterations.map(x => x.id);
+            this.addedIDs = new Set(iterationIDs);
+            let count = iterationIDs.length;
+            let events = (eventIDs.length) ? ` with ${eventIDs.length == 1 ? 'an event' : `${eventIDs.length} events`}` : '';
+            this.showToast({
+                text: `${count} ${count == 1 ? 'iteration' : 'iterations'} added to ${schedule?.label || 'this todo'}${events}`,
+                iterationIDs, eventIDs
+            });
+        },
+        undoAdded() {
+            if (!this.toast) return;
+            let { iterationIDs, eventIDs } = this.toast;
+            iterationIDs.forEach(id => this.iterationStore.deleteIteration(id));
+            eventIDs.forEach(id => this.eventStore.deleteEvent(id));
+            this.hideToast();
+        },
+        showToast(toast) {
+            clearTimeout(this.toastTimer);
+            this.toast = toast;
+            this.toastTimer = setTimeout(() => this.hideToast(), TOAST_MS);
+        },
+        hideToast() {
+            clearTimeout(this.toastTimer);
+            this.toast = undefined;
+            this.addedIDs = new Set();
+        },
+        /** Moves the repeat's start or end date (from the add popover's "Extend repeat" link) */
+        extendRepeat(schedule, { startDate, endDate }) {
+            if (!schedule || schedule.type != 'repeat') return;
+            let repeat = { ...schedule.item, isOwner: true, itemID: this.todo.id, itemType: 'todo' };
+            if (startDate) repeat.startDate = startDate;
+            if (endDate) repeat.endDate = endDate;
+            this.todoStore.saveRepeat(repeat);
+            this.$emit('saveRepeat', repeat);
+        },
+        /** Every iteration of the repeat / time pair */
+        statusesFor(schedule) {
+            return this.todoIterations.filter(x => isFromSchedule(x.iteration, schedule)).map(x => iterationStatus(x.iteration, this.now));
+        },
+        isSelectedSchedule(schedule) {
+            return this.selectedSchedule?.type == schedule.type && this.selectedSchedule?.id == schedule.id;
+        },
+        hoverSchedule(schedule, isHovered) {
+            this.hoveredSchedule = (isHovered) ? schedule : undefined;
+        },
+        toggleSchedule(schedule) {
+            this.selectedSchedule = this.isSelectedSchedule(schedule) ? undefined : { type: schedule.type, id: schedule.id };
         },
         rowState(row) {
-            if (!this.hoveredSource) return '';
-            return isFromSource(row.iteration, this.hoveredSource) ? 'highlight' : 'dim';
+            if (!this.hoveredSchedule) return '';
+            return isFromSchedule(row.iteration, this.hoveredSchedule) ? 'highlight' : 'dim';
         },
 
         /* Opens the iteration in the Todo item panel's IterationForm */
         openInPanel(row) {
             this.appStore?.setSelectedTask(row.iteration);
+            this.revealRow(row);
+        },
+        /** Brings a clicked row's day into the heat map (its month in the middle) and scrolls its card into view */
+        revealRow(row) {
+            if (row.startAt && (row.startAt < this.rangeStart || row.startAt > this.rangeEnd)) {
+                this.rangeStart = moment(row.startAt).subtract(1, 'month').startOf('month').toDate();
+            }
+            let card = row.schedule && this.cardRefs.get(row.schedule.key);
+            card?.$el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        },
+        setCardRef(key, el) {
+            if (el) this.cardRefs.set(key, el);
+            else this.cardRefs.delete(key);
         },
         isOpenInPanel(row) {
             return this.appStore?.itemPanel.todo.selectedTask?.id == row.id;
@@ -556,11 +753,15 @@ export default {
     watch: {
         rangeStart() {
             this.loadRange();
-            this.showAll = false;
         },
         todo() {
             this.clearSelection();
-            this.selectedSource = undefined;
+            this.selectedSchedule = undefined;
+        },
+        'todo.id'() {
+            this.adding = undefined;
+            this.hideToast();
+            this.loadTable();
         },
         showMissed(value) {
             localStorage.setItem('todo-planning-show-missed', value);
@@ -568,6 +769,7 @@ export default {
     },
     unmounted() {
         clearTimeout(this.longPress.timer);
+        clearTimeout(this.toastTimer);
     }
 }
 </script>
@@ -589,14 +791,19 @@ export default {
     gap: 8px;
 }
 
-.sources {
+/* As tall as the months (contain: size keeps the cards from stretching the row); scrolls past that */
+.schedules {
     flex: 1;
     gap: 16px;
     min-width: 0;
+    contain: size;
+    overflow-y: auto;
+    padding: 3px 6px 3px 3px; /* room for a marked card's outline, which the scrolling would clip */
+    scrollbar-width: thin;
 }
 
-.source-group {
-    flex: 1;
+.schedule-group {
+    flex: 0 0 auto;
     gap: 8px;
     min-width: 0;
 }
@@ -641,6 +848,15 @@ export default {
 
 .nav:hover {
     background-color: rgba(60, 64, 67, .08);
+}
+
+.today-btn {
+    height: 22px;
+    margin-left: 4px;
+    padding: 0 6px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 20px;
 }
 
 .show-missed {
@@ -723,6 +939,22 @@ export default {
     padding: 4px 0 8px;
     font-size: 13px;
     color: #6C757D;
+}
+
+.table-settings {
+    gap: 4px;
+    padding: 2px 6px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    font-size: 12px;
+    color: #6C757D;
+    white-space: nowrap;
+}
+
+.table-settings:hover,
+.table-settings.open {
+    background-color: #E8F0FE;
 }
 
 .filter-chip {
@@ -837,7 +1069,7 @@ export default {
 .iteration-table .planned { width: 110px; color: #212529; font-weight: 500; }
 .iteration-table .text { color: #212529; }
 .iteration-table .window { width: 90px; }
-.iteration-table .source { width: 150px; }
+.iteration-table .schedule { width: 150px; }
 .iteration-table .points { width: 60px; text-align: right; }
 .iteration-table .status { width: 110px; }
 .iteration-table .completed { width: 140px; }
@@ -850,6 +1082,9 @@ export default {
 .iteration-table tr.selected { background-color: #EEF4FF; }
 .iteration-table tr.open { background-color: #EAF4FF; }
 .iteration-table tr.editing { background-color: #F8F9FA; }
+.iteration-table tr.added { background-color: #E8F0FE; }
+.iteration-table td.outside,
+.item .meta.outside { color: #E8590C; }
 .iteration-table tr.editing td { height: 44px; }
 .iteration-table tr.editing .control { width: 100%; }
 
@@ -936,6 +1171,10 @@ export default {
     color: #6C757D;
 }
 
+.load-error {
+    color: #B02A37;
+}
+
 .table-foot {
     gap: 8px;
     padding-top: 8px;
@@ -963,14 +1202,42 @@ export default {
     height: 40px;
 }
 
+.toast-bar {
+    position: fixed;
+    z-index: 1050;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    gap: 16px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 12px 10px 14px;
+    border-radius: 8px;
+    background-color: #212529;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .2);
+    font-size: 13px;
+    color: white;
+}
+
+.toast-bar .link {
+    color: #8AB4F8;
+    font-weight: 600;
+}
+
 /* Tablet: cards side by side under the calendar, fewer table columns */
 @container (max-width: 64rem) {
     .top {
         flex-direction: column;
     }
 
-    .sources {
+    .schedules {
         flex-direction: row;
+        contain: none;
+        overflow-y: visible;
+        padding: 0;
+    }
+
+    .schedule-group {
+        flex: 1;
     }
 
     .iteration-table .window,
@@ -979,12 +1246,12 @@ export default {
     }
 
     .iteration-table .planned { width: 90px; }
-    .iteration-table .source { width: 120px; }
+    .iteration-table .schedule { width: 120px; }
 }
 
 /* Phones: one month, stacked cards, list instead of table */
 @container (max-width: 36rem) {
-    .sources {
+    .schedules {
         flex-direction: column;
     }
 
