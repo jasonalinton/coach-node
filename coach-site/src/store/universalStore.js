@@ -65,6 +65,18 @@ export const useUniversalStore = defineStore('universal', {
                 return (new Date(blurb.datetime)).getTime() >= start && (new Date(blurb.datetime)).getTime() <= end;
             });
         },
+        /* Searches every blurb's title and text (all dates). Adds the matches to the store and resolves to their IDs,
+         * newest first, plus the IDs that weren't in the store before (so timelines can hide them after the search).
+         * A match in a thread entry returns the thread's root. idMetric limits it to one metric */
+        async searchBlurbs(query, idMetric) {
+            let response = await postEndpoint("Blurb", "SearchBlurbs", { query, idMetric });
+            if (!response || !response.status || !response.status.success)
+                throw new Error("Blurb search failed");
+            let loadedIDs = new Set(this.blurbs.map(blurb => blurb.id));
+            response.result.forEach(blurb => replaceOrAddItem(blurb, this.blurbs));
+            let ids = response.result.map(blurb => blurb.id);
+            return { ids, addedIDs: ids.filter(id => !loadedIDs.has(id)) };
+        },
         getBlurbsInMetric(idMetric, idTimeframe, datetime) {
             let _this = this;
             postEndpoint("Blurb", "GetBlurbsInMetric", { idMetric, idTimeframe, datetime })

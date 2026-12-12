@@ -1,5 +1,6 @@
 <template>
     <div class="blog-posts d-flex flex-column">
+        <BlurbSearch class="mt-3" :idMetric="idMetric" @results="onSearchResults" />
         <button v-if="!newPost.isShown" type="button" class="btn btn-primary mt-3 mb-2" 
                 @click="onNewPost">New Post</button>
         <div v-else-if="newPost.isShown" class="new-post blurb d-flex flex-column">
@@ -27,15 +28,16 @@
 import { usePlannerStore } from '@/store/plannerStore'
 import { useUniversalStore } from '@/store/universalStore'
 import { TIMEFRAME } from '../../../../model/constants'
-import { toLongDateString, toShortTimeString, formatInputDateTime, today } from '../../../../../utility/timeUtility'
+import { toLongDateString, toShortTimeString, formatInputDateTime, today, getTimeframeEndpoints } from '../../../../../utility/timeUtility'
 import { sortDateDesc } from '../../../../../utility'
 import { extractPlainText, isEmptyOutputData } from '../../../../../utility/editorjsUtility'
 import BlurbCard from '../../../blog/BlurbTimelineCard.vue'
 import EditorJS from '../../../controls/input/EditorJS.vue'
+import BlurbSearch from '../../../blog/BlurbSearch.vue'
 
 export default {
     name: 'MetricTimeline',
-    components: { BlurbCard, EditorJS },
+    components: { BlurbCard, EditorJS, BlurbSearch },
     props: {
         idMetric: Number
     },
@@ -43,6 +45,8 @@ export default {
         return {
             plannerStore: undefined,
             universalStore: undefined,
+            searchIDs: null, // the search's matches; null when not searching
+            searchAddedIDs: new Set(), // blurbs only the search loaded, hidden again once it's cleared
             newPost: {
                 isShown: false,
                 datetime: undefined,
@@ -65,13 +69,30 @@ export default {
         blurbIDs() {
             let blurbs = [];
             if (this.universalStore) {
-                blurbs = this.universalStore.blurbs.filter(blurb => blurb.idMetric == this.idMetric);
+                if (this.searchIDs) {
+                    // While searching, show the matches (from any date) instead of the month
+                    let searchIDs = new Set(this.searchIDs);
+                    blurbs = this.universalStore.blurbs.filter(blurb => searchIDs.has(blurb.id) && !blurb.idPrevious);
+                } else {
+                    blurbs = this.universalStore.blurbs.filter(blurb => blurb.idMetric == this.idMetric && !this.isLoadedOnlyBySearch(blurb));
+                }
                 blurbs = sortDateDesc(blurbs, 'datetime');
             }
             return blurbs.map(x => x.id);
         },
     },
     methods: {
+        onSearchResults(ids, addedIDs) {
+            this.searchIDs = ids;
+            (addedIDs || []).forEach(id => this.searchAddedIDs.add(id));
+        },
+        /* A blurb the search brought in from another month: not part of the timeline once the search is cleared */
+        isLoadedOnlyBySearch(blurb) {
+            if (!this.searchAddedIDs.has(blurb.id)) return false;
+            let { start, end } = getTimeframeEndpoints(TIMEFRAME.MONTH, this.selectedDate);
+            let time = (new Date(blurb.datetime)).getTime();
+            return time < start || time > end;
+        },
         refreshNewPost() {
             this.newPost.title = undefined;
             this.newPost.json = undefined;

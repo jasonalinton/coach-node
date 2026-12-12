@@ -1,6 +1,7 @@
 <template>
     <div class="blog-timeline px-3">
         <div class="d-flex flex-column py-4 gap-4">
+            <BlurbSearch @results="onSearchResults" />
             <!-- Button - New Post -->
             <button v-if="!newPost.isShown" type="button" class="btn btn-primary" 
                     @click="onNewPost">
@@ -24,10 +25,11 @@ import { toLongDateString, toShortTimeString, formatInputDateTime, getTimeframeE
 import { sortDateDesc } from '../../../utility'
 import BlurbCard from './BlurbTimelineCard.vue'
 import BlurbForm from './BlurbForm.vue'
+import BlurbSearch from './BlurbSearch.vue'
 
 export default {
     name: 'BlogTimeline',
-    components: { BlurbCard, BlurbForm },
+    components: { BlurbCard, BlurbForm, BlurbSearch },
     props: {
 
     },
@@ -38,6 +40,8 @@ export default {
             iterationStore: undefined,
             requestedIterationIDs: new Set(),
             blurbs: [],
+            searchIDs: null, // the search's matches; null when not searching
+            searchAddedIDs: new Set(), // blurbs only the search loaded, hidden again once it's cleared
             newPost: {
                 isShown: false,
                 datetime: undefined
@@ -61,6 +65,13 @@ export default {
             if (this.universalStore) {
                 // Thread entries show inside their thread's card, not as cards of their own
                 blurbs = this.universalStore.blurbs.filter(x => !x.idPrevious);
+                // While searching, show the matches (from any date) instead of the month
+                if (this.searchIDs) {
+                    let searchIDs = new Set(this.searchIDs);
+                    blurbs = blurbs.filter(x => searchIDs.has(x.id));
+                } else {
+                    blurbs = blurbs.filter(x => !this.isLoadedOnlyBySearch(x));
+                }
                 blurbs = sortDateDesc(blurbs, 'datetime');
             }
             return blurbs.map(x => x.id);
@@ -71,7 +82,18 @@ export default {
         fetchBlurbIterations,
         onNewPost,
         onBlurbSaved,
-        cancelBlurb
+        cancelBlurb,
+        onSearchResults(ids, addedIDs) {
+            this.searchIDs = ids;
+            (addedIDs || []).forEach(id => this.searchAddedIDs.add(id));
+        },
+        /* A blurb the search brought in from another month: not part of the timeline once the search is cleared */
+        isLoadedOnlyBySearch(blurb) {
+            if (!this.searchAddedIDs.has(blurb.id)) return false;
+            let { start, end } = getTimeframeEndpoints(TIMEFRAME.MONTH, this.selectedDate);
+            let time = (new Date(blurb.datetime)).getTime();
+            return time < start || time > end;
+        }
     },
     watch: {
         selectedDate() {
