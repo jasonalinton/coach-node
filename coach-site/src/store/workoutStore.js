@@ -508,6 +508,14 @@ export const useWorkoutStore = defineStore('workout', {
             return postEndpoint("Physical", "SaveWorkout", model)
                 .then(this.onResponse);
         },
+        /* model: { name, description, idType, isTemplate, exercises } (CreateWorkoutModel). Resolves to the new workout,
+         * added to the store here since the hub's updates may not carry it */
+        async createWorkout(model) {
+            let workout = await postEndpoint("Physical", "CreateWorkout", model)
+                .then(this.onResponse);
+            if (workout) this.runUpdates({ workouts: [workout] });
+            return workout;
+        },
         async saveWorkoutExercise(id, circuit, position, tempo_4DigitCode, tempo_CR, tempo_BPM, restSeconds) {
             let model = {
                 workoutSectionExerciseID: id,

@@ -43,14 +43,12 @@
 import { useAppStore } from '@/store/appStore'
 import { useWorkoutStore } from '@/store/workoutStore';
 import WorkoutItem from './WorkoutItem.vue';
-import WorkoutForm from './WorkoutForm.vue';
-import WorkoutActive from './WorkoutActive.vue';
 import SpinningLoader from '@/components/loader/SpinningLoader.vue';
 import { sortDesc, sortAsc } from '../../../../../utility.js';
 
 export default {
     name: 'WorkoutList',
-    components: { WorkoutItem, WorkoutForm, WorkoutActive, SpinningLoader },
+    components: { WorkoutItem, SpinningLoader },
     setup() {
         return {
             appStore: useAppStore(),

@@ -8,7 +8,7 @@
             <WorkoutPanelDashboard v-if="selectedView == 'dashboard' && designVariants.workoutDashboard == 'WorkoutPanelDashboard'"/>
             <WorkoutList v-if="selectedView == 'workoutList'"
                          @setPanelHeader="setPanelHeader"/>
-            <WorkoutForm v-if="selectedView == 'workoutForm'"/>
+            <NewWorkoutForm v-if="selectedView == 'workoutForm'"/>
             <ActiveWorkout v-if="selectedView == 'workoutActive' && designVariants.workoutActive == 'ActiveWorkout'"/>
             <WorkoutActive v-if="selectedView == 'workoutActive' && designVariants.workoutActive == 'WorkoutActive'"/>
             <WorkoutExercise v-if="selectedView == 'workoutExercise' && designVariants.workoutExercise == 'WorkoutExercise'" />
@@ -33,7 +33,7 @@ import WorkoutList from './WorkoutList.vue';
 import WorkoutDashboard from './WorkoutDashboard.vue';
 import WorkoutPanelDashboard from './WorkoutPanelDashboard.vue';
 import WorkoutDashboardLite from './WorkoutDashboardLite.vue';
-import WorkoutForm from './WorkoutForm.vue';
+import NewWorkoutForm from './NewWorkoutForm.vue';
 import WorkoutActive from './WorkoutActive.vue';
 import ActiveWorkout from './ActiveWorkout.vue';
 import ExerciseList from './ExerciseList.vue';
@@ -50,7 +50,7 @@ import AilmentPanel from '../ailment/AilmentPanel.vue';
 
 export default {
     name: 'WorkoutPanel',
-    components: { WorkoutPanelHeader, WorkoutList, WorkoutForm, WorkoutActive, ActiveWorkout,
+    components: { WorkoutPanelHeader, WorkoutList, NewWorkoutForm, WorkoutActive, ActiveWorkout,
         WorkoutDashboard, WorkoutPanelDashboard, WorkoutDashboardLite, ExerciseList, ExerciseList2, ExerciseForm, WorkoutExercise, WorkoutExercise2, WorkoutExercise3, ExerciseHistory, FitnessGoals, WorkoutSectionForm, AilmentPanel },
     props: {
         selectedDate: Date,

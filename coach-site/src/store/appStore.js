@@ -365,6 +365,10 @@ export const useAppStore = defineStore('app', {
             }
             workoutPanel.selectedView = view;
         },
+        /* Swaps the current view without queueing it, so back skips it */
+        replaceWorkoutView(view) {
+            this.itemPanel.workout.selectedView = view;
+        },
         selectWorkout(id) {
             this.itemPanel.workout.selectedWorkoutID = id;
             this.selectWorkoutView("workoutActive")
