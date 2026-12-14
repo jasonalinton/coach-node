@@ -554,6 +554,10 @@ export default {
                         ? (this.placement == 'afterLogged' ? this.lastLogged.circuit + 1 : undefined)
                         : this.exerciseListState.nextExerciseCircuit,
                     this.exerciseListState.nextExercisePosition);
+            } catch (error) {
+                /* Stay on the picker so it can be retried */
+                console.error('Adding exercises failed:', error);
+                return;
             } finally {
                 this.isSaving = false;
             }

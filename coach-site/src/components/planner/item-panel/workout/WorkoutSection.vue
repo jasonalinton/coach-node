@@ -11,9 +11,9 @@
                     @click.stop="isMenuShown = !isMenuShown">
                 <svg width="20" height="20" viewBox="0 0 20 20"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg>
             </button>
-            <img v-if="!settings.isOpen" class="caret mx-2"
+            <img v-if="!isOpen" class="caret mx-2"
                     src='/icon/caret-right.png' width="5" height="8"/>
-            <img v-if="settings.isOpen" class="caret mx-2"
+            <img v-if="isOpen" class="caret mx-2"
                     src='/icon/caret-down.png' width="8" height="5"/>
             <!-- Section Menu -->
             <div v-if="isMenuShown" class="context-menu d-flex flex-column" @click.stop>
@@ -25,7 +25,7 @@
                 </button>
             </div>
         </div>
-        <div v-if="settings.isOpen" class="d-flex flex-column">
+        <div v-if="isOpen" class="d-flex flex-column">
             <div v-for="circuit in circuits" :key="circuit.circuit" class="circuit position-relative">
                 <ExerciseCard class="exercise-card" v-for="exercise in circuit.exercises" :key="exercise.idWorkoutExercise"
                               :exercise="exercise" :isActive="isActive" :showLoop="showLoops"
@@ -75,6 +75,10 @@ export default {
         document.removeEventListener('click', this.closeMenu);
     },
     computed: {
+        /* No settings yet (a section just added) shows it open */
+        isOpen() {
+            return this.settings ? this.settings.isOpen : true;
+        },
         sectionName() {
             let sectionType = this.workoutSectionTypes.find(x => x.id == this.section.idSectionType);
             return sectionType ? sectionType.text : '';
@@ -144,7 +148,7 @@ export default {
             this.appStore.onAddExerciseToSection(this.section.id, circuit);
         },
         clickSection() {
-            this.settings.isOpen = !this.settings.isOpen;
+            if (this.settings) this.settings.isOpen = !this.settings.isOpen;
         }
     },
 }

@@ -90,6 +90,19 @@
                             :showLoops="showLoops" :time="sectionTimes[section.id]"
                             class="mt-2"/>
         </div>
+        <!-- Add Section -->
+        <div v-if="newSectionTypes.length && !completion.isActive" class="add-section d-flex flex-column mt-2">
+            <button v-if="!addSectionShown" class="add-section-button" type="button" @click="addSectionShown = true">
+                + Add section
+            </button>
+            <div v-else class="d-flex flex-row flex-wrap align-items-center gap-2">
+                <button v-for="sectionType in newSectionTypes" :key="sectionType.id"
+                        class="section-chip" type="button" @click="addSection(sectionType.id)">
+                    {{ sectionType.text }}
+                </button>
+                <button class="btn btn-link btn-sm p-0 ms-auto" type="button" @click="addSectionShown = false">Cancel</button>
+            </div>
+        </div>
         <!-- Completion Controls -->
         <div v-if="isActive" class="completion d-flex flex-column justify-content-center position-sticky bottom-0">
             <QuickLogExercise v-if="!completion.isActive" :elapsed="timeSinceStart" @stop="stopWorkout" />
@@ -156,6 +169,7 @@ export default {
                 isShown: false,
                 showSectionTypes: false
             },
+            addSectionShown: false,
             /* Set from the menu and saved per workout; undefined falls back to hasCircuits */
             loopsOverride: undefined,
             completion: {
@@ -361,6 +375,7 @@ function startWorkout() {
 /* A new section isn't shown until it has exercises, so go straight to picking them */
 function addSection(idSectionType) {
     this.closeMenu();
+    this.addSectionShown = false;
     this.workoutStore.addWorkoutSection(this.workout.id, idSectionType)
         .then((idWorkoutSection) => {
             if (idWorkoutSection) this.appStore.onAddExerciseToSection(idWorkoutSection);
@@ -553,6 +568,35 @@ function saveSettings() {
 .context-item.start {
     color: #0D6EFD;
     fill: #0D6EFD;
+}
+
+.add-section {
+    padding: 0 12px;
+}
+
+.add-section-button {
+    padding: 10px;
+    border: 1px dashed #CED4DA;
+    border-radius: 6px;
+    background-color: transparent;
+    color: #6C757D;
+    font-size: 14px;
+}
+
+.add-section-button:hover {
+    background-color: #F8F9FA;
+}
+
+.section-chip {
+    padding: 4px 12px;
+    border: 1px solid #CED4DA;
+    border-radius: 14px;
+    background-color: white;
+    font-size: 14px;
+}
+
+.section-chip:hover {
+    background-color: #F5F5F5;
 }
 
 .context-item.section-type {

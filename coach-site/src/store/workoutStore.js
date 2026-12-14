@@ -11,7 +11,14 @@ function waitFor(check, timeout = 10000, interval = 100) {
     return new Promise(resolve => {
         const startedAt = Date.now();
         const tick = () => {
-            const result = check();
+            let result;
+            try {
+                result = check();
+            } catch (error) {
+                /* A throw inside setTimeout would leave the promise pending forever */
+                console.error('waitFor:', error);
+                return resolve(undefined);
+            }
             if (result) resolve(result);
             else if (Date.now() - startedAt > timeout) resolve(undefined);
             else setTimeout(tick, interval);
@@ -107,25 +114,21 @@ export const useWorkoutStore = defineStore('workout', {
         selectWorkout(id) {
             this.selectedWorkoutID = id;
         },
+        /* Sections added after the settings were first made (a new section) get an entry too */
         getDisplaySettings(workoutID) {
             var settings = this.displaySettings.find(x => x.workoutID == workoutID);
-            if (settings) {
-                return settings;
-            } else {
-                settings = {
-                    workoutID,
-                    sections: []
-                };
-                var workout = this.getWorkout(workoutID);
-                workout.sections.forEach(section => {
-                    settings.sections.push({
-                        id: section.id,
-                        isOpen: true
-                    });
-                });
+            if (!settings) {
+                settings = { workoutID, sections: [] };
                 this.displaySettings.push(settings);
-                return settings;
+                settings = this.displaySettings.at(-1);
             }
+            var workout = this.getWorkout(workoutID);
+            (workout?.sections ?? []).forEach(section => {
+                if (!settings.sections.some(x => x.id == section.id)) {
+                    settings.sections.push({ id: section.id, isOpen: true });
+                }
+            });
+            return settings;
         },
         async getWorkoutIDFromEvent(eventID) {
             var id = await getWorkoutIDFromEvent(eventID);
@@ -419,7 +422,7 @@ export const useWorkoutStore = defineStore('workout', {
          * AddExercisesToWorkout only returns true, so the sets wait for the new workout exercises to arrive as updates */
         async addExercisesToSectionWithSets(idWorkout, idWorkoutSection, items, circuit, position) {
             const sectionExercises = () => this.workouts.find(w => w.id == idWorkout)
-                ?.sections.find(s => s.id == idWorkoutSection)?.exercises ?? [];
+                ?.sections?.find(s => s.id == idWorkoutSection)?.exercises ?? [];
             const existingIDs = sectionExercises().map(x => x.idWorkoutExercise);
 
             let groups = [];
@@ -586,35 +589,39 @@ export const useWorkoutStore = defineStore('workout', {
                 this.runUpdates(response.updates);
                 return response.result;
         },
+        /* Merges when the deferred update runs, not when it's queued, so updates landing in the same tick
+         * (a response and the hub's copy of it) build on each other instead of the last one overwriting the rest */
         runUpdates(updates) {
             let _this = this;
-            let sets = [..._this.sets];
             if (updates.workouts?.length > 0 || updates.workoutIDsRemoved?.length > 0) {
-                let workouts = [..._this.workouts];
-                if (updates.workouts?.length > 0) {
-                    updates.workouts.forEach(workout => {
+                deferUpdate(() => {
+                    let workouts = [..._this.workouts];
+                    let sets = [..._this.sets];
+                    (updates.workouts ?? []).forEach(workout => {
                         replaceOrAddItem(workout, workouts);
-                        workout.sections.flatMap(s => s.exercises.flatMap(e => e.sets ?? []))
+                        (workout.sections ?? []).flatMap(s => (s.exercises ?? []).flatMap(e => e.sets ?? []))
                             .forEach(set => replaceOrAddItem(set, sets));
                     });
-                }
-                if (updates.workoutIDsRemoved?.length > 0) {
-                    updates.workoutIDsRemoved.forEach(id => removeItemByID(id, workouts));
-                }
-                deferUpdate(() => { _this.workouts = sortAsc(workouts); });
+                    (updates.workoutIDsRemoved ?? []).forEach(id => removeItemByID(id, workouts));
+                    _this.workouts = sortAsc(workouts);
+                    _this.sets = sets;
+                });
             }
             if (updates.exercises?.length > 0) {
-                let exercises = [..._this.exercises];
-                updates.exercises.forEach(exercise => replaceOrAddItem(exercise, exercises));
-                deferUpdate(() => { _this.exercises = sortAsc(exercises); });
+                deferUpdate(() => {
+                    let exercises = [..._this.exercises];
+                    updates.exercises.forEach(exercise => replaceOrAddItem(exercise, exercises));
+                    _this.exercises = sortAsc(exercises);
+                });
             }
-            if (updates.sets?.length > 0) {
-                updates.sets.forEach(set => replaceOrAddItem(set, sets));
+            if (updates.sets?.length > 0 || updates.setIDsRemoved?.length > 0) {
+                deferUpdate(() => {
+                    let sets = [..._this.sets];
+                    (updates.sets ?? []).forEach(set => replaceOrAddItem(set, sets));
+                    (updates.setIDsRemoved ?? []).forEach(setID => removeItemByID(setID, sets));
+                    _this.sets = sets;
+                });
             }
-            if (updates.setIDsRemoved?.length > 0) {
-                updates.setIDsRemoved.forEach(setID => removeItemByID(setID, sets));
-            }
-            deferUpdate(() => { _this.sets = sets; });
         },
         connectSocket() {
             if (!initialized) {

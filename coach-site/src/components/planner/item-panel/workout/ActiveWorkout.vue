@@ -100,7 +100,16 @@
                 </template>
             </div>
 
-            <div class="aw-add-section">+  Add Section</div>
+            <template v-if="newSectionTypes.length">
+                <div v-if="!addSectionShown" class="aw-add-section" @click="addSectionShown = true">+  Add Section</div>
+                <div v-else class="aw-section-types">
+                    <button v-for="sectionType in newSectionTypes" :key="sectionType.id"
+                            class="aw-section-type" type="button" @click="addSection(sectionType.id)">
+                        {{ sectionType.text }}
+                    </button>
+                    <button class="aw-section-type cancel" type="button" @click="addSectionShown = false">Cancel</button>
+                </div>
+            </template>
         </div>
 
         <!-- Rest Timer (floating) -->
@@ -196,6 +205,7 @@ export default {
             nowInterval: null,
             sectionTypes: [...workoutSectionTypes],
             collapsedSections: {},
+            addSectionShown: false,
             settings: {
                 isShown: false,
                 confirmDelete: false
@@ -234,6 +244,9 @@ export default {
         },
         sections() {
             return this.workout?.sections || []
+        },
+        newSectionTypes() {
+            return this.sectionTypes.filter(type => !this.sections.some(section => section.idSectionType == type.id))
         },
         startAt() {
             return this.workout?.iteration?.startAt
@@ -284,8 +297,16 @@ export default {
             this.appStore.selectExercise(exercise.idWorkoutExercise)
         },
         getSectionName(section) {
-            const type = this.sectionTypes.find(x => x.id == section.id)
+            const type = this.sectionTypes.find(x => x.id == section.idSectionType)
             return type?.text || section.name || 'Section'
+        },
+        /* A new section isn't shown until it has exercises, so go straight to picking them */
+        addSection(idSectionType) {
+            this.addSectionShown = false
+            this.workoutStore.addWorkoutSection(this.id, idSectionType)
+                .then((idWorkoutSection) => {
+                    if (idWorkoutSection) this.appStore.onAddExerciseToSection(idWorkoutSection)
+                })
         },
         getSectionExercises(section) {
             return (section.exercises || []).map(x => {
@@ -774,6 +795,29 @@ export default {
     text-align: center;
     cursor: pointer;
     user-select: none;
+}
+
+.aw-section-types {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+}
+
+.aw-section-type {
+    padding: 6px 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 16px;
+    background: white;
+    font-size: 14px;
+    font-weight: 600;
+    color: #374151;
+}
+
+.aw-section-type.cancel {
+    border-color: transparent;
+    color: #9ca3af;
 }
 
 /* ── Rest Timer ── */
