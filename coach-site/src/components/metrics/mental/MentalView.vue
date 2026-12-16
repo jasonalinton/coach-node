@@ -1,6 +1,7 @@
 <template>
     <div class="mental-view">
         <div class="d-flex flex-column flex-grow-1">
+            <FlashcardsView />
             <div class="hero">
                 <img class="img-fluid" src="/metric/physical/Badass Workout Photo.jpg" />
             </div>
@@ -13,10 +14,11 @@
 import { usePlannerStore } from '@/store/plannerStore'
 import { METRIC } from '../../../model/constants'
 import MetricTimeline from '../component/blog/MetricTimeline.vue'
+import FlashcardsView from './flashcards/FlashcardsView.vue'
 
 export default {
     name: 'MentalView',
-    components: { MetricTimeline },
+    components: { MetricTimeline, FlashcardsView },
     props: {
         
     },
