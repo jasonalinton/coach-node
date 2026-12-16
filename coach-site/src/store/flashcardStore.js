@@ -11,6 +11,8 @@ export const useFlashcardStore = defineStore('flashcard', {
         decks: [],
         cards: [],
         days: [],
+        /* Every rating in the last 30 days: { idCard, rating, recallType, date } */
+        recentReviews: [],
         isLoaded: false,
     }),
     getters: {
@@ -27,6 +29,7 @@ export const useFlashcardStore = defineStore('flashcard', {
                         this.decks = response.result.decks;
                         this.cards = response.result.cards;
                         this.days = response.result.days;
+                        this.recentReviews = response.result.recentReviews || [];
                         this.isLoaded = true;
                     }
                     return this.isLoaded;
@@ -98,14 +101,16 @@ export const useFlashcardStore = defineStore('flashcard', {
             if (!id) return Promise.resolve();
             return postEndpoint("Flashcard", "EndReviewSession", { id });
         },
-        /* Returns { card, idCardReview, isAgain } */
-        rateCard(idCard, idReviewSession, rating, durationMs) {
+        /* Returns { card, idCardReview, isAgain }. recallType: typing / speaking / flipping; answerText: what was typed
+           or said (dropped when flipping) */
+        rateCard(idCard, idReviewSession, rating, durationMs, recallType = 'flipping', answerText = null) {
             let wasNew = isNew(this.cards.find(x => x.id == idCard) || {});
-            return postEndpoint("Flashcard", "RateCard", { idCard, idReviewSession, rating, durationMs, ...dayProps() })
+            return postEndpoint("Flashcard", "RateCard", { idCard, idReviewSession, rating, durationMs, recallType, answerText, ...dayProps() })
                 .then(response => {
                     if (!response?.status?.success) return undefined;
                     replaceOrAddItem(response.result.card, this.cards);
                     this.countReview(wasNew, 1);
+                    this.recentReviews.push({ idCard, rating, recallType, date: this.today, idCardReview: response.result.idCardReview });
                     return response.result;
                 });
         },
@@ -116,6 +121,7 @@ export const useFlashcardStore = defineStore('flashcard', {
                     if (!response?.status?.success) return undefined;
                     replaceOrAddItem(response.result, this.cards);
                     this.countReview(isNew(previous), -1);
+                    this.recentReviews = this.recentReviews.filter(x => x.idCardReview != idCardReview);
                     return response.result;
                 });
         },
