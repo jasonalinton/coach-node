@@ -47,7 +47,48 @@
                 </div>
             </form>
 
-            <div v-if="deck" class="cols">
+            <div v-if="deck" class="toolbar">
+                <div class="rc-seg">
+                    <button :class="{ selected: mode == 'map' }" @click="mode = 'map'">Map</button>
+                    <button :class="{ selected: mode == 'list' }" @click="mode = 'list'">List</button>
+                </div>
+                <template v-if="mode == 'list'">
+                    <button v-for="f in filters" :key="f.key" class="filter" :class="{ selected: filter == f.key }" @click="filter = f.key">
+                        {{ f.label }}<small>{{ f.count }}</small>
+                    </button>
+                    <span class="flex-grow-1"></span>
+                    <input class="rc-input search" v-model="search" type="search" placeholder="Search cards" />
+                </template>
+            </div>
+
+            <div v-if="deck && mode == 'list'" class="rc-card list">
+                <div class="list-head">
+                    <input type="checkbox" class="cb" :checked="allShownSelected" :indeterminate.prop="someShownSelected && !allShownSelected" @change="toggleAll" />
+                    <span class="flex-grow-1">Select all {{ shown.length }}{{ filter != 'all' ? ` ${filterLabel.toLowerCase()}` : '' }}</span>
+                    <span class="rc-caps col-s">Strength</span>
+                    <span class="rc-caps col-d">Next due</span>
+                </div>
+                <label v-for="c in shown" :key="c.id" class="row" :class="{ selected: selected.includes(c.id) }">
+                    <input type="checkbox" class="cb" :value="c.id" v-model="selected" />
+                    <span class="text">
+                        <span class="rc-serif q">{{ c.front }}</span>
+                        <span class="a">{{ c.back }}</span>
+                    </span>
+                    <span class="col-s"><span class="badge" :class="strengthOf(c).toLowerCase()"><span class="rc-dot"></span>{{ strengthOf(c) }}</span></span>
+                    <span class="col-d due">{{ dueText(c) }}</span>
+                </label>
+                <div v-if="!shown.length" class="empty">No cards match.</div>
+            </div>
+
+            <div v-if="selected.length" class="selbar">
+                <span class="count">{{ selected.length }} card{{ selected.length == 1 ? '' : 's' }} selected</span>
+                <button class="clear" @click="selected = []">Clear</button>
+                <span class="flex-grow-1"></span>
+                <label class="practice"><input type="checkbox" v-model="practice" class="switch" />Practice only: doesn’t change when they’re due</label>
+                <button class="go" @click="$emit('reviewPicked', orderedSelection, practice)">Review {{ selected.length }} now</button>
+            </div>
+
+            <div v-if="deck && mode == 'map'" class="cols">
                 <div class="rc-card map">
                     <p v-if="deck.description" class="desc">{{ deck.description }}</p>
                     <div class="nodes">
@@ -94,7 +135,7 @@ import { retention, strength } from '@/model/flashcards/recall'
 
 export default {
     name: 'RecallTopics',
-    emits: ['review'],
+    emits: ['review', 'reviewPicked'],
     data: function () {
         let store = useFlashcardStore();
         return {
@@ -102,6 +143,7 @@ export default {
             deckID: store.decks[0]?.id ?? 0,
             editing: false, confirmArchive: false, confirmDelete: false,
             form: {}, selectedCardID: null, cardForm: { front: '', back: '' },
+            mode: 'list', filter: 'all', search: '', selected: [], practice: false,
         }
     },
     created() { this.resetForm(); },
@@ -120,6 +162,29 @@ export default {
                 { value: r == null ? '—' : `${r}%`, label: 'remembered (last 30 days, not Forgot)' },
             ];
         },
+        /* Filters for the list. Forgot lately: a Forgot in the last 30 days (practice included) */
+        filters() {
+            let today = this.store.today;
+            let forgot = new Set(this.store.recentReviews.filter(x => x.rating == 1).map(x => x.idCard));
+            let defs = [
+                { key: 'all', label: 'All', test: () => true },
+                { key: 'due', label: 'Due', test: c => !isNew(c) && c.schedule.dueDate <= today },
+                { key: 'fading', label: 'Fading', test: c => strength(c, today) == 'Fading' },
+                { key: 'new', label: 'New', test: c => isNew(c) },
+                { key: 'forgot', label: 'Forgot lately', test: c => forgot.has(c.id) },
+            ];
+            return defs.map(d => ({ ...d, count: this.cards.filter(d.test).length }));
+        },
+        filterLabel() { return this.filters.find(x => x.key == this.filter).label; },
+        shown() {
+            let test = this.filters.find(x => x.key == this.filter).test;
+            let f = this.search.trim().toLowerCase();
+            return this.cards.filter(test).filter(c => !f || `${c.front} ${c.back}`.toLowerCase().includes(f));
+        },
+        allShownSelected() { return this.shown.length > 0 && this.shown.every(c => this.selected.includes(c.id)); },
+        someShownSelected() { return this.shown.some(c => this.selected.includes(c.id)); },
+        /* In list order, so the session goes top to bottom */
+        orderedSelection() { return this.cards.filter(c => this.selected.includes(c.id)).map(c => c.id); },
         selectedCard() { return this.cards.find(x => x.id == this.selectedCardID); },
         cardInfo() {
             let c = this.selectedCard;
@@ -130,7 +195,17 @@ export default {
     methods: {
         color(d) { return deckColor(d, this.store.decks); },
         strengthOf(c) { return strength(c, this.store.today); },
-        select(id) { this.deckID = id; this.editing = false; this.selectedCardID = null; this.resetForm(); },
+        select(id) { this.deckID = id; this.editing = false; this.selectedCardID = null; this.selected = []; this.filter = 'all'; this.search = ''; this.resetForm(); },
+        toggleAll() {
+            let ids = this.shown.map(c => c.id);
+            this.selected = this.allShownSelected ? this.selected.filter(id => !ids.includes(id)) : [...new Set([...this.selected, ...ids])];
+        },
+        dueText(c) {
+            if (isNew(c)) return 'new';
+            let d = c.schedule.dueDate, today = this.store.today;
+            if (d <= today) return 'due today';
+            return shortDate(d);
+        },
         newTopic() { this.deckID = 0; this.selectedCardID = null; this.resetForm(); },
         resetForm() {
             let d = this.deck;
@@ -172,6 +247,38 @@ export default {
 </script>
 
 <style scoped>
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar .rc-seg { margin-right: 8px; }
+.filter { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--rc-line); background: var(--rc-card); border-radius: 99px; padding: 5px 11px; font-size: 13px; font-weight: 600; color: var(--rc-ink); }
+.filter small { font-size: 12px; font-weight: 500; color: var(--rc-faint); }
+.filter.selected { background: var(--rc-ink); border-color: var(--rc-ink); color: #fff; }
+.filter.selected small { color: #d9d4ca; }
+.search { width: 220px; padding: 7px 12px; font-size: 13px; }
+.list { overflow: hidden; margin-bottom: 72px; }
+.list-head, .row { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--rc-line); }
+.list-head { background: #f8f5ee; font-size: 13px; font-weight: 600; }
+.row { cursor: pointer; margin: 0; }
+.row:last-child { border-bottom: 0; }
+.row.selected { background: var(--rc-blue-soft); }
+.cb { width: 18px; height: 18px; accent-color: var(--rc-ink); flex: none; cursor: pointer; }
+.row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row .q { font-size: 16px; font-weight: 500; }
+.row .a { font-size: 13px; color: var(--rc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-s { width: 100px; display: flex; justify-content: flex-end; }
+.col-d { width: 90px; text-align: right; }
+.due { font-size: 12px; font-weight: 500; color: var(--rc-soft); }
+.badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; padding: 3px 9px; font-size: 12px; font-weight: 600; color: var(--c); background: var(--bg); }
+.badge .rc-dot { background: var(--c); }
+.empty { padding: 16px 18px; font-size: 14px; color: var(--rc-soft); }
+.selbar { position: sticky; bottom: 20px; align-self: center; width: min(900px, 100%); display: flex; align-items: center; gap: 16px; padding: 10px 10px 10px 20px; border-radius: 12px; background: var(--rc-ink); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); z-index: 2; }
+.selbar .count { font-size: 15px; font-weight: 600; }
+.selbar .clear { border: 0; background: transparent; color: #c9c3b8; font-size: 14px; }
+.selbar .practice { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c9c3b8; margin: 0; cursor: pointer; }
+.switch { appearance: none; width: 34px; height: 20px; border-radius: 99px; background: #4a4741; position: relative; cursor: pointer; flex: none; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+.switch:checked { background: var(--rc-green); }
+.switch:checked::after { left: 16px; }
+.go { border: 0; border-radius: 8px; background: var(--rc-yellow); color: var(--rc-ink); font-size: 15px; font-weight: 700; padding: 11px 20px; }
 .pick { cursor: pointer; padding: 6px 12px; font-size: 13px; }
 .pick.selected { border-color: var(--rc-ink); background: #fff; }
 .head { display: flex; align-items: flex-end; gap: 16px; }

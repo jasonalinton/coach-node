@@ -13,9 +13,10 @@
 
         <div v-if="!store.isLoaded" class="rc-body"><div class="rc-card rc-msg">Loading your cards…</div></div>
         <RecallToday v-else-if="view == 'today'" @begin="begin" @capture="go('capture')" />
-        <RecallSession v-else-if="view == 'session'" :key="sessionKey" :idDeck="sessionDeck" @exit="go('today')" />
+        <RecallSession v-else-if="view == 'session'" :key="sessionKey" :idDeck="sessionDeck" :cardIds="sessionCards"
+                       :practice="sessionPractice" @exit="go(sessionCards ? 'topics' : 'today')" />
         <RecallCapture v-else-if="view == 'capture'" />
-        <RecallTopics v-else-if="view == 'topics'" @review="begin" />
+        <RecallTopics v-else-if="view == 'topics'" @review="begin" @reviewPicked="reviewPicked" />
     </div>
 </template>
 
@@ -37,6 +38,8 @@ export default {
             view: 'today',
             sessionKey: 0,
             sessionDeck: null,
+            sessionCards: null,
+            sessionPractice: false,
             tabs: [
                 { view: 'today', label: 'Today' },
                 { view: 'capture', label: 'Capture' },
@@ -51,14 +54,24 @@ export default {
         streakCount() { return streak(this.store.days, this.store.today); },
     },
     methods: {
-        tabOf(view) { return view == 'session' ? 'today' : view; },
+        /* Topics › List: review just the picked cards. practice: grades don't change their schedules */
+        reviewPicked(ids, practice) {
+            this.sessionDeck = null;
+            this.sessionCards = [...ids];
+            this.sessionPractice = !!practice;
+            this.sessionKey++;
+            this.view = 'session';
+        },
+        tabOf(view) { return view == 'session' ? (this.sessionCards ? 'topics' : 'today') : view; },
         go(view) {
-            if (view == 'today') this.store.fill();
+            if (view == 'today' || view == 'topics') this.store.fill();
             this.view = view;
         },
         /* idDeck: review one topic (from Topics), or all decks */
         begin(idDeck = null) {
             this.sessionDeck = typeof idDeck == 'number' ? idDeck : null;
+            this.sessionCards = null;
+            this.sessionPractice = false;
             this.sessionKey++;
             this.view = 'session';
         },
