@@ -93,8 +93,9 @@ export const useFlashcardStore = defineStore('flashcard', {
                     return response?.status?.success;
                 });
         },
-        startSession(idDeck) {
-            return postEndpoint("Flashcard", "StartReviewSession", { idDeck })
+        /* kind: due (today's session) / picked (cards chosen to review now) */
+        startSession(idDeck, kind = 'due') {
+            return postEndpoint("Flashcard", "StartReviewSession", { idDeck, kind })
                 .then(response => response?.status?.success ? response.result : null);
         },
         endSession(id) {
@@ -103,24 +104,25 @@ export const useFlashcardStore = defineStore('flashcard', {
         },
         /* Returns { card, idCardReview, isAgain }. recallType: typing / speaking / flipping; answerText: what was typed
            or said (dropped when flipping) */
-        rateCard(idCard, idReviewSession, rating, durationMs, recallType = 'flipping', answerText = null) {
-            let wasNew = isNew(this.cards.find(x => x.id == idCard) || {});
-            return postEndpoint("Flashcard", "RateCard", { idCard, idReviewSession, rating, durationMs, recallType, answerText, ...dayProps() })
+        /* isPractice: picked sessions with "practice only" on. The grade is logged; the card's schedule doesn't change */
+        rateCard(idCard, idReviewSession, rating, durationMs, recallType = 'flipping', answerText = null, isPractice = false) {
+            let wasNew = !isPractice && isNew(this.cards.find(x => x.id == idCard) || {});
+            return postEndpoint("Flashcard", "RateCard", { idCard, idReviewSession, rating, durationMs, recallType, answerText, isPractice, ...dayProps() })
                 .then(response => {
                     if (!response?.status?.success) return undefined;
                     replaceOrAddItem(response.result.card, this.cards);
                     this.countReview(wasNew, 1);
-                    this.recentReviews.push({ idCard, rating, recallType, date: this.today, idCardReview: response.result.idCardReview });
+                    this.recentReviews.push({ idCard, rating, recallType, isPractice, date: this.today, idCardReview: response.result.idCardReview });
                     return response.result;
                 });
         },
         /* previous: the card as it was before the rating */
-        undoReview(idCardReview, previous) {
+        undoReview(idCardReview, previous, isPractice = false) {
             return postEndpoint("Flashcard", "UndoReview", { idCardReview, schedule: previous.schedule, ...dayProps() })
                 .then(response => {
                     if (!response?.status?.success) return undefined;
                     replaceOrAddItem(response.result, this.cards);
-                    this.countReview(isNew(previous), -1);
+                    this.countReview(!isPractice && isNew(previous), -1);
                     this.recentReviews = this.recentReviews.filter(x => x.idCardReview != idCardReview);
                     return response.result;
                 });

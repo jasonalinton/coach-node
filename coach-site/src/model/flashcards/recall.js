@@ -65,8 +65,10 @@ export function highlight(text, stems) {
     return parts;
 }
 
-/* Share of ratings in the last 30 days that weren't Forgot (null when there are none) */
+/* Share of ratings in the last 30 days that weren't Forgot (null when there are none). Practice-only grades are left
+   out: they count toward the streak and activity, not toward how well you remember */
 export function retention(reviews) {
+    reviews = reviews.filter(x => !x.isPractice);
     if (!reviews.length) return null;
     return Math.round(reviews.filter(x => x.rating > 1).length / reviews.length * 100);
 }

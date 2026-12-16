@@ -10,6 +10,11 @@
             <button class="rc-quiet" @click="$emit('exit')">Exit</button>
         </div>
 
+        <div v-if="isPicked && card && phase != 'done'" class="picked">
+            <span class="picked-tag">{{ practice ? 'Picked · practice only' : 'Picked · early review' }}</span>
+            <span>{{ pickedNote }}</span>
+        </div>
+
         <!-- Recall -->
         <template v-if="phase == 'recall' && card">
             <div class="rc-card rc-shadow panel">
@@ -133,9 +138,10 @@
         <template v-else-if="phase == 'done' || isEmpty">
             <div class="done">
                 <div class="check"><i class="fa-solid fa-check"></i></div>
-                <h1 class="rc-serif">{{ isEmpty ? 'Nothing due right now' : 'Done for today' }}</h1>
-                <p>{{ isEmpty ? 'Come back tomorrow, or capture new cards.' : `You recalled ${store.todayRecord.reviews} cards today. See you tomorrow.` }}</p>
-                <button class="rc-btn dark" @click="$emit('exit')">Back to Today</button>
+                <h1 class="rc-serif">{{ isPicked ? 'Done' : isEmpty ? 'Nothing due right now' : 'Done for today' }}</h1>
+                <p v-if="isPicked">You reviewed {{ done }} picked card{{ done == 1 ? '' : 's' }}{{ practice ? ' for practice: no due dates changed.' : '.' }}</p>
+                <p v-else>{{ isEmpty ? 'Come back tomorrow, or capture new cards.' : `You recalled ${store.todayRecord.reviews} cards today. See you tomorrow.` }}</p>
+                <button class="rc-btn dark" @click="$emit('exit')">{{ isPicked ? 'Back to Topics' : 'Back to Today' }}</button>
             </div>
         </template>
     </div>
@@ -153,6 +159,10 @@ export default {
     props: {
         /* Deck id, or null for all decks */
         idDeck: { type: Number, default: null },
+        /* Picked cards (Topics › List): review just these, in this order, due or not */
+        cardIds: { type: Array, default: null },
+        /* Practice only: grades are logged but don't change the cards' schedules */
+        practice: { type: Boolean, default: false },
     },
     emits: ['exit'],
     data: function () {
@@ -178,16 +188,21 @@ export default {
         }
     },
     created: async function () {
-        let q = this.store.buildQueue(this.idDeck);
-        let ids = [...q.due, ...q.fresh].map(x => x.id);
-        for (let i = ids.length - 1; i > 0; i--) {
-            let j = Math.floor(Math.random() * (i + 1));
-            [ids[i], ids[j]] = [ids[j], ids[i]];
+        let ids;
+        if (this.isPicked) {
+            ids = this.cardIds.filter(id => this.store.cards.some(x => x.id == id));
+        } else {
+            let q = this.store.buildQueue(this.idDeck);
+            ids = [...q.due, ...q.fresh].map(x => x.id);
+            for (let i = ids.length - 1; i > 0; i--) {
+                let j = Math.floor(Math.random() * (i + 1));
+                [ids[i], ids[j]] = [ids[j], ids[i]];
+            }
         }
         this.queue = ids;
         this.total = ids.length;
         this.startCard();
-        if (ids.length) this.idSession = await this.store.startSession(this.idDeck);
+        if (ids.length) this.idSession = await this.store.startSession(this.idDeck, this.isPicked ? 'picked' : 'due');
     },
     mounted() {
         window.addEventListener('keydown', this.onKeyDown);
@@ -201,10 +216,21 @@ export default {
     },
     computed: {
         card() { return this.store.cards.find(x => x.id == this.queue[0]); },
+        isPicked() { return Array.isArray(this.cardIds); },
+        pickedNote() {
+            if (this.practice) return 'Grades are saved but won\u2019t change when cards are due.';
+            let s = this.card?.schedule;
+            if (!s || !s.reps) return 'A new card: grading it starts its schedule.';
+            if (s.dueDate <= this.store.today) return 'Due today anyway. Grades reschedule it as usual.';
+            return `Not due until ${shortDate(s.dueDate)}. Grades reschedule it as usual.`;
+        },
         deck() { return this.card && this.store.cardDeck(this.card); },
         color() { return deckColor(this.deck, this.store.decks); },
         isEmpty() { return this.total == 0; },
-        stepLabel() { return this.phase == 'say' ? 'Step 2 of 2 · Say it back' : this.phase == 'done' ? 'Session done' : 'Step 1 of 2 · Recall'; },
+        stepLabel() {
+            if (this.isPicked) return this.phase == 'done' ? 'Picked cards · done' : `Picked cards · ${Math.min(this.done + 1, this.total)} of ${this.total}`;
+            return this.phase == 'say' ? 'Step 2 of 2 · Say it back' : this.phase == 'done' ? 'Session done' : 'Step 1 of 2 · Recall';
+        },
         segments() { return Math.max(this.total, 1); },
         seenText() {
             if (!this.card || isNew(this.card)) return 'new card';
@@ -224,7 +250,13 @@ export default {
             if (!this.answer.trim()) return `${g} (nothing to compare)`;
             return `${g} (${this.comparison.missed.length ? `you missed ${this.comparison.missed.length} idea${this.comparison.missed.length == 1 ? '' : 's'}` : 'you matched every idea'})`;
         },
-        grades() { return GRADES.map(g => ({ ...g, interval: gradeInterval(this.card, g.rating) })); },
+        grades() {
+            return GRADES.map(g => {
+                let interval = gradeInterval(this.card, g.rating);
+                if (this.practice) interval = interval == 'again this session' ? 'again this session · practice' : 'practice: due date stays';
+                return { ...g, interval };
+            });
+        },
         sayComparison() { return compareAnswer(this.answer, this.sayCard?.back || ''); },
         sayParts() {
             return {
@@ -271,7 +303,7 @@ export default {
             let previous = JSON.parse(JSON.stringify(this.card));
             let snapshot = { queue: [...this.queue], done: this.done, total: this.total, rated: [...this.ratedThisSession] };
             let answerText = this.recallType == 'flipping' ? null : (this.answer.trim() || null);
-            let result = await this.store.rateCard(previous.id, this.idSession, rating, Date.now() - this.shownAt, this.recallType, answerText);
+            let result = await this.store.rateCard(previous.id, this.idSession, rating, Date.now() - this.shownAt, this.recallType, answerText, this.practice);
             this.isBusy = false;
             if (!result) return;
             this.history.push({ idCardReview: result.idCardReview, previous, ...snapshot });
@@ -288,7 +320,7 @@ export default {
             let h = this.history.pop();
             if (!h || this.isBusy) return;
             this.isBusy = true;
-            let card = await this.store.undoReview(h.idCardReview, h.previous);
+            let card = await this.store.undoReview(h.idCardReview, h.previous, this.practice);
             this.isBusy = false;
             if (!card) { this.history.push(h); return; }
             this.queue = h.queue;
@@ -300,6 +332,7 @@ export default {
         },
         /* Say it back: a card you were shaky on this session, else the last one you rated */
         finishRecall() {
+            if (this.isPicked) { this.phase = 'done'; return; }
             let pick = [...this.ratedThisSession].reverse().find(x => x.rating == 2) || this.ratedThisSession[this.ratedThisSession.length - 1];
             this.sayCard = pick ? this.store.cards.find(x => x.id == pick.id) : null;
             this.answer = '';
@@ -387,6 +420,8 @@ export default {
 .hint { font-size: 13px; color: var(--rc-soft); display: flex; gap: 12px; align-items: center; }
 .undo { font-size: 13px; text-decoration: underline; }
 .note { font-size: 13px; color: var(--rc-soft); max-width: 520px; }
+.picked { width: 100%; max-width: 900px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--rc-soft); }
+.picked-tag { background: var(--rc-yellow-soft); color: var(--rc-ink); border-radius: 99px; padding: 4px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .done { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 24px; text-align: center; }
 .check { width: 64px; height: 64px; border-radius: 50%; background: var(--rc-green-soft); color: var(--rc-green); display: flex; align-items: center; justify-content: center; font-size: 26px; }
 .done h1 { font-size: 48px; font-weight: 500; margin: 0; }
