@@ -10,6 +10,10 @@
             <button class="rc-quiet" @click="$emit('exit')">Exit</button>
         </div>
 
+        <div v-if="!isPicked && card && card.reviewNextAt && phase != 'done' && phase != 'say'" class="picked">
+            <span class="picked-tag"><i class="fa-solid fa-forward-step"></i> Review next · {{ nextIds.indexOf(card.id) + 1 }} of {{ nextIds.length }}</span>
+            <span>You set this one. Grading it clears the flag.</span>
+        </div>
         <div v-if="isPicked && card && phase != 'done'" class="picked">
             <span class="picked-tag">{{ practice ? 'Picked · practice only' : 'Picked · early review' }}</span>
             <span>{{ pickedNote }}</span>
@@ -184,6 +188,7 @@ export default {
             ratedThisSession: [], // { id, rating }
             sayCard: null,
             sayRevealed: false,
+            nextIds: [],          // cards that started the session flagged to review next
             canSpeak: !!SpeechRecognition,
         }
     },
@@ -192,12 +197,9 @@ export default {
         if (this.isPicked) {
             ids = this.cardIds.filter(id => this.store.cards.some(x => x.id == id));
         } else {
-            let q = this.store.buildQueue(this.idDeck);
-            ids = [...q.due, ...q.fresh].map(x => x.id);
-            for (let i = ids.length - 1; i > 0; i--) {
-                let j = Math.floor(Math.random() * (i + 1));
-                [ids[i], ids[j]] = [ids[j], ids[i]];
-            }
+            // Review next cards first, then deck by deck in deck order (or mixed, with Mix decks on)
+            this.nextIds = this.store.buildQueue(this.idDeck).next.map(x => x.id);
+            ids = this.store.sessionQueue(this.idDeck);
         }
         this.queue = ids;
         this.total = ids.length;

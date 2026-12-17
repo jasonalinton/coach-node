@@ -16,6 +16,13 @@
                         </div>
                         <span class="status">{{ recallStatus == 'done' ? 'Done' : 'Up next' }}</span>
                     </div>
+                    <div v-if="queue.next.length" class="up-first">
+                        <div class="rc-caps"><i class="fa-solid fa-forward-step"></i> Up first · you set these to review next</div>
+                        <div v-for="c in queue.next" :key="c.id" class="up-item">
+                            <span class="rc-serif">{{ c.front }}</span>
+                            <button class="unflag" title="Don’t review next" @click="store.setReviewNext([c.id], false)"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                    </div>
                     <div class="step upcoming soon">
                         <span class="num">2</span>
                         <div class="text">
@@ -49,7 +56,18 @@
             </div>
 
             <div class="rc-card memory">
-                <h3 class="rc-serif">What you are holding on to</h3>
+                <div class="memory-head">
+                    <h3 class="rc-serif">How well you’re remembering</h3>
+                    <button class="info" :class="{ open: showInfo }" aria-label="What the % means" @click="showInfo = !showInfo">
+                        <i class="fa-solid fa-circle-info"></i>
+                    </button>
+                </div>
+                <!-- Until there's a memory model (FSRS, drafted in the data diagram), the % is a score of past grades -->
+                <p v-if="showInfo" class="info-note">
+                    The share of your grades on that deck in the last 30 days that weren’t Forgot. Shaky counts as
+                    remembered; practice-only grades are left out. It’s a score of past grades, not a prediction of what
+                    you’d recall today.
+                </p>
                 <div v-for="t in topics" :key="t.deck.id" class="topic">
                     <div class="d-flex align-items-center">
                         <span class="rc-topic"><span class="rc-dot" :style="{ background: t.color }"></span>{{ t.deck.title }}</span>
@@ -93,21 +111,22 @@ export default {
     name: 'RecallToday',
     emits: ['begin', 'capture'],
     data: function () {
-        return { store: useFlashcardStore() }
+        return { store: useFlashcardStore(), showInfo: false }
     },
     mounted() { window.addEventListener('keydown', this.onKey); },
     beforeUnmount() { window.removeEventListener('keydown', this.onKey); },
     computed: {
         queue() { return this.store.buildQueue(null); },
-        dueCount() { return this.queue.due.length + this.queue.fresh.length; },
+        dueCount() { return this.queue.next.length + this.queue.due.length + this.queue.fresh.length; },
         minutes() { return Math.max(2, Math.round(this.dueCount * 0.5)) + 2; },
         recallStatus() { return this.dueCount == 0 && this.store.todayRecord.reviews > 0 ? 'done' : 'current'; },
         recallMeta() {
             if (this.recallStatus == 'done') return `${this.store.todayRecord.reviews} cards today`;
             if (this.dueCount == 0) return 'Nothing due right now';
-            let decks = [...new Set([...this.queue.due, ...this.queue.fresh].map(x => this.store.cardDeck(x)?.title).filter(Boolean))];
+            let decks = [...new Set([...this.queue.next, ...this.queue.due, ...this.queue.fresh].map(x => this.store.cardDeck(x)?.title).filter(Boolean))];
             let names = decks.length > 2 ? `${decks.slice(0, 2).join(', ')} and ${decks.length - 2} more` : decks.join(', ');
-            return `${this.queue.due.length} reviews, ${this.queue.fresh.length} new · ${names} · about ${Math.max(2, Math.round(this.dueCount * 0.5))} min`;
+            let first = this.queue.next.length ? `${this.queue.next.length} review next first · ` : '';
+            return `${first}${this.queue.due.length} reviews, ${this.queue.fresh.length} new · ${names} · about ${Math.max(2, Math.round(this.dueCount * 0.5))} min`;
         },
         dateLabel() { return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); },
         headline() {
@@ -177,12 +196,22 @@ export default {
 .step.done .title { color: var(--rc-soft); }
 .step.done .status { color: var(--rc-green); }
 .step.soon { opacity: .6; }
+.up-first { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 8px; background: var(--rc-yellow-soft); }
+.up-first .rc-caps { color: var(--rc-ink); }
+.up-item { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.up-item span { flex: 1; min-width: 0; }
+.unflag { border: 0; background: transparent; color: var(--rc-faint); padding: 2px 4px; }
+.unflag:hover { color: var(--rc-ink); }
 .cta { display: flex; align-items: center; gap: 12px; }
 .or { font-size: 13px; color: var(--rc-soft); }
 .pref { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 500; color: var(--rc-soft); padding-top: 4px; }
 .faint { font-size: 12px; font-weight: 400; color: var(--rc-faint); }
 .memory { padding: 24px; display: flex; flex-direction: column; gap: 14px; }
 .memory h3 { font-size: 22px; font-weight: 500; margin: 0; }
+.memory-head { display: flex; align-items: center; gap: 8px; }
+.info { border: 0; background: transparent; color: var(--rc-faint); font-size: 14px; padding: 2px; line-height: 1; }
+.info:hover, .info.open { color: var(--rc-blue); }
+.info-note { margin: -4px 0 0; font-size: 13px; line-height: 19px; color: var(--rc-soft); background: var(--rc-paper); border-radius: 6px; padding: 10px 12px; }
 .topic { display: flex; flex-direction: column; gap: 8px; }
 .pct { font-size: 14px; font-weight: 600; }
 .track { height: 8px; border-radius: 99px; background: var(--rc-paper); overflow: hidden; }

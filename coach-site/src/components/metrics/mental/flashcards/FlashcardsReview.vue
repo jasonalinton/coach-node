@@ -82,13 +82,8 @@ export default {
         }
     },
     created: async function () {
-        let q = this.store.buildQueue(this.idDeck);
-        let ids = [...q.due, ...q.fresh].map(x => x.id);
-        // Light shuffle so decks interleave
-        for (let i = ids.length - 1; i > 0; i--) {
-            let j = Math.floor(Math.random() * (i + 1));
-            [ids[i], ids[j]] = [ids[j], ids[i]];
-        }
+        // Review next cards first, then deck by deck in deck order (or mixed, with Mix decks on)
+        let ids = this.store.sessionQueue(this.idDeck);
         this.queue = ids;
         this.total = ids.length;
         this.isStarting = false;

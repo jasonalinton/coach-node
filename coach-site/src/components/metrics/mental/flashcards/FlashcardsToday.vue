@@ -99,7 +99,7 @@ export default {
     },
     computed: {
         queue() { return this.store.buildQueue(this.deckFilter); },
-        dueCount() { return this.queue.due.length + this.queue.fresh.length; },
+        dueCount() { return this.queue.next.length + this.queue.due.length + this.queue.fresh.length; },
         filteredCards() { return this.store.cardsInDeck(this.deckFilter); },
         headline() {
             let n = this.dueCount;

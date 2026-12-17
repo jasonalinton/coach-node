@@ -129,7 +129,7 @@ export default {
         deck() { return this.store.getDeck(this.id); },
         cards() { return this.store.cardsInDeck(this.id); },
         queue() { return this.store.buildQueue(this.id); },
-        dueCount() { return this.queue.due.length + this.queue.fresh.length; },
+        dueCount() { return this.queue.next.length + this.queue.due.length + this.queue.fresh.length; },
         learningCount() { return this.cards.filter(x => !isNew(x) && x.schedule.intervalDays < LEARNED_DAYS).length; },
         newCount() { return this.cards.filter(isNew).length; },
         blurbCount() { return this.cards.reduce((n, x) => n + x.blurbCount, 0); },
