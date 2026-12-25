@@ -127,6 +127,12 @@ const app = createApp(App);
 // Per-component Vue timings in the Performance panel (dev only). Opt in with ?perf in the URL.
 app.config.performance = new URLSearchParams(window.location.search).has('perf');
 
+/* `npm run dev:prod` points the dev server at the production API: mark the tab so it's never mistaken for local */
+if (import.meta.env.VITE_API_LABEL) {
+  document.title = `[${import.meta.env.VITE_API_LABEL}] ${document.title}`;
+  console.warn(`Coach is using the ${import.meta.env.VITE_API_LABEL} API: ${import.meta.env.VITE_API_URL}`);
+}
+
 const pinia = createPinia();
 
 app.use(router);

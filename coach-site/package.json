@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
+    "dev:prod": "vite --mode prodapi --port 5190 --strictPort",
     "build": "vite build",
     "serve": "vite preview",
     "preview": "vite preview",
