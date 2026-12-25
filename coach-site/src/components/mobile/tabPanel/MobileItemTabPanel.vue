@@ -6,7 +6,7 @@
             <ItemTableAndToolbar v-if="selectedItemTab == 'todo'" itemType="todo" />
             <ItemTableAndToolbar v-if="selectedItemTab == 'routine'" itemType="routine" />
         </template>
-        <GoalForm v-else-if="selectedPage == 'goalForm'" :id="selectedGoalFormId" :key="`goal-form-${selectedGoalFormId}`" />
+        <GoalFormV2 v-else-if="selectedPage == 'goalForm'" :id="selectedGoalFormId" :key="`goal-form-${selectedGoalFormId}`" />
         <TodoForm v-else-if="selectedPage == 'todoForm'" :id="selectedTodoFormId" :key="`todo-form-${selectedTodoFormId}`" />
         <template v-else>
             <DashboardPanel v-show="selectedPanel == 'dashboard'" class="item-panel" :showHead="false" />
@@ -42,7 +42,7 @@ import InventoryPanel from '../../planner/item-panel/inventory/InventoryPanel.vu
 import NutritionPanel from '../../planner/item-panel/nutrition/NutritionPanel.vue'
 import WorkoutPanel from '../../planner/item-panel/workout/WorkoutPanel.vue'
 import ItemTableAndToolbar from '../../items/table/ItemTableAndToolbar.vue'
-import GoalForm from '../../items/form/goal/GoalForm.vue'
+import GoalFormV2 from '../../items/form/goal-v2/GoalFormV2.vue'
 import TodoForm from '../../items/form/todo/TodoForm.vue'
 import { SELECTED_PAGE } from '../../../model/appDefaults'
 
@@ -50,7 +50,7 @@ export default {
     name: 'MobileItemTabPanel',
     components: { DashboardPanel, BriefingPanel, MetricPanel, GoalPanel, TodoPanel, RoutinePanel, TaskRoutinePanel, 
         PlannerPanel, EventPanel, InventoryPanel, NutritionPanel, WorkoutPanel, ItemTableAndToolbar,
-        GoalForm, TodoForm },
+        GoalFormV2, TodoForm },
     props: {
         
     },

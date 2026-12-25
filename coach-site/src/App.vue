@@ -15,7 +15,7 @@
                 <Planner v-show="selectedPage == 'planner'" />
                 <ItemTabs v-show="selectedPage == 'items'" />
                 <BlogTimeline v-show="selectedPage == 'timeline'" />
-                <GoalForm v-if="selectedPage == 'goalForm'" :id="selectedGoalFormId" :key="`goal-form-${selectedGoalFormId}`" />
+                <GoalFormV2 v-if="selectedPage == 'goalForm'" :id="selectedGoalFormId" :key="`goal-form-${selectedGoalFormId}`" />
                 <TodoForm v-if="selectedPage == 'todoForm'" :id="selectedTodoFormId" :key="`todo-form-${selectedTodoFormId}`" />
                 <PhysicalView v-show="selectedPage == 'physical'" />
                 <MentalView v-show="selectedPage == 'mental'" />
@@ -38,7 +38,7 @@ import LeftPanel from "./components/planner/left-panel/LeftPanel.vue";
 import ItemPanel from './components/planner/item-panel/ItemPanel.vue';
 import Planner from "./components/planner/Planner.vue";
 import ItemTabs from "./components/items/ItemTabs.vue";
-import GoalForm from "./components/items/form/goal/GoalForm.vue";
+import GoalFormV2 from "./components/items/form/goal-v2/GoalFormV2.vue";
 import TodoForm from "./components/items/form/todo/TodoForm.vue";
 import BlogTimeline from "./components/blog/BlogTimeline.vue";
 import PhysicalView from "./components/metrics/physical/PhysicalView.vue";
@@ -71,7 +71,7 @@ export default {
         ItemPanel,
         Planner,
         ItemTabs,
-        GoalForm,
+        GoalFormV2,
         TodoForm,
         BlogTimeline,
         PhysicalView,

@@ -271,6 +271,16 @@ export const useGoalStore = defineStore('goal', {
             return postEndpoint("Goal", "AddBlurbToGoal", data)
             .then(response => response.result);
         },
+        /** Saves the goal's Overview blurb; the first save creates it and sets goal.idOverview */
+        saveOverview(idGoal, { title, text, json }) {
+            return postEndpoint("Goal", "SaveGoalOverview", { idGoal, datetime: new Date(), title, text, json })
+            .then(response => response.result);
+        },
+        /** Pins (or unpins) one of the goal's blurbs to the goal form's Summary tab */
+        setBlurbPinned(idGoal, idBlurb, isPinned) {
+            return postEndpoint("Goal", "SetGoalBlurbPinned", { idGoal, idBlurb, isPinned })
+            .then(response => response.result);
+        },
         updateBlurb(blurb) {
             let data = {
                 ...blurb,
