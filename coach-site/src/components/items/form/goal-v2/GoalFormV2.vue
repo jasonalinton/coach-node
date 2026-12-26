@@ -34,7 +34,7 @@
         </header>
 
         <!-- Media Editor replaces the tabs while open -->
-        <MediaEditor v-if="editorLink" :link="editorLink" :goal="goal" @close="editorLink = undefined"/>
+        <MediaEditor v-if="editorLink" :link="editorLink" :goal="goal" :focus="editorFocus" @close="closeEditor"/>
 
         <div v-else class="gf-main d-flex flex-column">
             <nav class="gf-tabs d-flex" role="tablist">
@@ -49,7 +49,7 @@
             <GoalPlanningTab v-if="tab == 'planning'" :goal="goal" v-model:selectedSource="planningSource"/>
             <GoalBlurbsTab v-if="tab == 'blurbs'" :goal="goal"/>
             <GoalItemsTab v-if="tab == 'items'" :goal="goal"/>
-            <GoalMediaTab v-if="tab == 'media'" :goal="goal" @openEditor="editorLink = $event"/>
+            <GoalMediaTab v-if="tab == 'media'" :goal="goal" @openEditor="openEditor"/>
         </div>
     </div>
 </template>
@@ -88,6 +88,8 @@ export default {
             planningSource: undefined,
             // The media link open in the Media Editor (opened from the Media tab)
             editorLink: undefined,
+            // The mark / section the editor opens at ({ kind, id, play }), from a row in the Media tab
+            editorFocus: undefined,
         }
     },
     created: async function() {
@@ -122,6 +124,14 @@ export default {
             this.planningSource = { type: chip.type, id: chip.id };
             this.editorLink = undefined;
             this.tab = 'planning';
+        },
+        openEditor(link, focus) {
+            this.editorLink = link;
+            this.editorFocus = focus;
+        },
+        closeEditor() {
+            this.editorLink = undefined;
+            this.editorFocus = undefined;
         },
         isChipSelected(chip) {
             return this.tab == 'planning' && this.planningSource?.type == chip.type && this.planningSource?.id == chip.id;

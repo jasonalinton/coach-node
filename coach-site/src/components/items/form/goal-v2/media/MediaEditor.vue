@@ -239,7 +239,9 @@ export default {
     props: {
         // The goal media link ({ media }) being edited
         link: Object,
-        goal: Object
+        goal: Object,
+        // Opens at this mark / section ({ kind, id, play }): selects it, seeks to it, and plays from there with play
+        focus: Object
     },
     data: function() {
         return {
@@ -266,6 +268,8 @@ export default {
             // Stop playback here (Play on a section / clip)
             playUntil: undefined,
             drag: undefined,
+            // The focus prop until it's applied, which needs both the video's metadata and the marks loaded
+            pendingFocus: this.focus,
         }
     },
     created() {
@@ -368,6 +372,15 @@ export default {
         onLoaded(event) {
             this.loadedMs = Math.round((event.target.duration || 0) * 1000);
             event.target.playbackRate = this.rate;
+            this.applyFocus();
+        },
+        applyFocus() {
+            let video = this.$refs.video, focus = this.pendingFocus;
+            if (!focus || !video || video.readyState < 1) return;
+            if (!this.listOf(focus.kind).some(x => x.id == focus.id)) return;
+            this.pendingFocus = undefined;
+            this.select(focus.kind, focus.id, true);
+            if (focus.play) video.play().catch(() => { /* the browser refused to autoplay: Play still works */ });
         },
         onTimeUpdate(event) {
             this.nowMs = Math.round(event.target.currentTime * 1000);
@@ -581,6 +594,10 @@ export default {
         }
     },
     watch: {
+        // The marks can arrive after the video's metadata
+        detail() {
+            this.applyFocus();
+        },
         // Keep the playhead in view while zoomed in
         nowMs(value) {
             let scroller = this.$refs.scroller, inner = this.$refs.inner;

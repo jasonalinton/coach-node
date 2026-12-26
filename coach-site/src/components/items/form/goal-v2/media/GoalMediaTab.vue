@@ -131,7 +131,7 @@
                     </span>
                     <span class="col time">{{ kind == 'mark' ? 'Time' : kind == 'section' ? 'Range' : 'Playback' }}</span>
                     <span v-if="kind == 'mark'" class="col tags">Tags</span>
-                    <span class="col end">
+                    <span class="col end" :class="`for-${kind}`">
                         <button v-if="kind == 'mark'" type="button" class="edges-toggle" :class="{ on: showEdges }"
                                 :title="showEdges ? 'Hide section edges' : 'Show section edges'" :aria-pressed="showEdges" @click="showEdges = !showEdges">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5H5v14h3M16 5h3v14h-3"/><path d="M10 12h4" stroke-dasharray="1 3"/></svg>
@@ -157,9 +157,9 @@
                     <template v-if="!collapsed[group.link.media.id]">
                         <!-- Marks -->
                         <template v-if="kind == 'mark'">
-                            <button v-for="mark in group.rows" :key="mark.id" type="button" class="ann-row d-flex align-items-center"
-                                    :class="{ selected: isRowSelected('mark', mark.id), edge: isEdgeMark(group.detail, mark) }"
-                                    @click="openMark(group.link, mark)">
+                            <div v-for="mark in group.rows" :key="mark.id" class="ann-row d-flex align-items-center" role="button" tabindex="0"
+                                 :class="{ selected: isRowSelected('mark', mark.id), edge: isEdgeMark(group.detail, mark) }"
+                                 @click="openMark(group.link, mark)" @keydown.enter="openMark(group.link, mark)">
                                 <span class="row-main d-flex align-items-center">
                                     <svg v-if="!isEdgeMark(group.detail, mark)" width="14" height="14" viewBox="0 0 24 24" :fill="markColor(group.detail, mark)"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
                                     <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" :stroke="markColor(group.detail, mark)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path :d="isSectionEnd(group.detail, mark) ? 'M14 4h4v16h-4' : 'M10 4H6v16h4'"/></svg>
@@ -177,10 +177,12 @@
                                 <span class="col tags d-flex">
                                     <span v-for="tag in mark.tags.slice(0, 2)" :key="tag.id" class="tag">{{ tag.text }}</span>
                                 </span>
-                                <span class="col end play-icon">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--gf-accent)"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                                <span class="col end actions for-mark d-flex">
+                                    <button type="button" class="mini" title="Play from this mark" @click.stop="openMark(group.link, mark, true)">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--gf-accent)"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                                    </button>
                                 </span>
-                            </button>
+                            </div>
                         </template>
                         <!-- Sections -->
                         <template v-else-if="kind == 'section'">
@@ -201,7 +203,10 @@
                                     <span>{{ rangeText(group.detail, section) }}</span>
                                     <span class="row-sub">{{ formatMs(sectionLength(group.detail, section)) }}</span>
                                 </span>
-                                <span class="col end actions d-flex">
+                                <span class="col end actions for-section d-flex">
+                                    <button type="button" class="mini" title="Play from the start of this section" @click.stop="openSection(group.link, section, true)">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--gf-accent)"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                                    </button>
                                     <button type="button" class="mini" :class="{ on: isLooping(group.link, section) }"
                                             :title="isLooping(group.link, section) ? 'Stop looping' : 'Loop this section'" @click.stop="toggleLoop(group.link, section)">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
@@ -739,16 +744,26 @@ export default {
             }
             return chips;
         },
-        async openMark(link, mark) {
+        /* A mark or section row opens the Media Editor at it (playing from there with play). A video the editor
+         * can't open (not uploaded, or still processing) is shown here instead */
+        async openMark(link, mark, play = false) {
+            if (isEditableVideo(link.media)) return this.$emit('openEditor', link, { kind: 'mark', id: mark.id, play });
             this.select(link);
             this.selectedRow = { kind: 'mark', id: mark.id };
-            if (await this.readyVideo()) this.seekTo(mark.positionMs);
+            if (await this.readyVideo()) {
+                this.seekTo(mark.positionMs);
+                if (play) this.video().play();
+            }
             else this.isViewing = true;
         },
-        async openSection(link, section) {
+        async openSection(link, section, play = false) {
+            if (isEditableVideo(link.media)) return this.$emit('openEditor', link, { kind: 'section', id: section.id, play });
             this.select(link);
             this.selectedRow = { kind: 'section', id: section.id };
-            if (await this.readyVideo()) this.seekTo(sectionRange(this.videoStore.getDetail(link.media.id), section)[0]);
+            if (await this.readyVideo()) {
+                this.seekTo(sectionRange(this.videoStore.getDetail(link.media.id), section)[0]);
+                if (play) this.video().play();
+            }
             else this.isViewing = true;
         },
         async makeClip(link, section) {
@@ -1260,8 +1275,16 @@ kbd {
 }
 
 .col.end.actions {
-    width: 64px;
     gap: 6px;
+}
+
+/* Header and rows share these, so the columns line up: one play button on a mark, play / loop / clip on a section */
+.col.end.for-mark {
+    width: 28px;
+}
+
+.col.end.for-section {
+    width: 96px;
 }
 
 .edges-toggle {
