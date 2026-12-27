@@ -185,7 +185,8 @@ import DescendantMedia from '../component/DescendantMedia.vue';
 import CreateTaskButton from '../component/CreateTaskButton.vue';
 import TodoPlanning from './planning/TodoPlanning.vue';
 import { clone, replaceItem, addOrReplaceItem, sortItems, sortAsc } from '../../../../../utility';
-import { metrics, todoTypes, mediums, todoActivityTypes } from '../../../../model/types';
+import { metrics, todoActivityTypes } from '../../../../model/types';
+import { todoTypeOptions, mediumOptions } from './todoTypeOptions';
 import { today, toShortWeekdayString } from '../../../../../utility/timeUtility';
 import { BLURBTYPE, BLURB_MAPPING_TYPE } from '../../../../model/constants';
 
@@ -204,8 +205,6 @@ export default {
             iterationStore: null,
             todoClone: undefined,
             metrics: clone(metrics),
-            todoTypes: clone(todoTypes),
-            mediums: clone(mediums),
             todoActivityTypes: clone(todoActivityTypes),
             text: {
                 value: undefined,
@@ -286,6 +285,12 @@ export default {
         this.iterationStore = iterationStore.useIterationStore();
     },
     computed: {
+        todoTypes() {
+            return todoTypeOptions(this.universalStore);
+        },
+        mediums() {
+            return mediumOptions(this.universalStore);
+        },
         selectedDate() {
             return (this.plannerStore) ? this.plannerStore.selectedDate : today();
         },

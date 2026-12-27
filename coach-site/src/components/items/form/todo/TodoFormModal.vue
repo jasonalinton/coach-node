@@ -153,7 +153,8 @@ import TimePairControl from '../component/TimePairControl.vue';
 import FormItemList from '../component/FormItemList.vue';
 import ItemMapper from '../component/ItemMapper.vue'
 import { clone, replaceItem, addOrReplaceItem, sortItems, sortAsc } from '../../../../../utility';
-import { metrics, todoTypes, mediums, todoActivityTypes } from '../../../../model/types';
+import { metrics, todoActivityTypes } from '../../../../model/types';
+import { todoTypeOptions, mediumOptions } from './todoTypeOptions';
 import { today, toShortWeekdayString } from '../../../../../utility/timeUtility';
 
 export default {
@@ -166,9 +167,8 @@ export default {
         return {
             store: null,
             plannerStore: null,
+            universalStore: null,
             metrics: clone(metrics),
-            todoTypes: clone(todoTypes),
-            mediums: clone(mediums),
             todoActivityTypes: clone(todoActivityTypes),
             text: {
                 value: undefined,
@@ -232,10 +232,19 @@ export default {
         let plannerStore = await import(`@/store/plannerStore`);
         this.plannerStore = plannerStore.usePlannerStore();
 
+        let universalStore = await import(`@/store/universalStore`);
+        this.universalStore = universalStore.useUniversalStore();
+
         let todo = this.store.getItem(this.id);
         this.setProps(todo);
     },
     computed: {
+        todoTypes() {
+            return todoTypeOptions(this.universalStore);
+        },
+        mediums() {
+            return mediumOptions(this.universalStore);
+        },
         selectedDate() {
             return (this.plannerStore) ? this.plannerStore.selectedDate : today();
         },

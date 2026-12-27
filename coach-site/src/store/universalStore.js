@@ -20,7 +20,15 @@ export const useUniversalStore = defineStore('universal', {
         typesLoaded: false
     }),
     getters: {
-        
+        /* parentID -> child types, in position order (types without a position last, by ID) */
+        typesByParent(state) {
+            let map = {};
+            state.types.forEach(type => {
+                (map[type.parentID] = map[type.parentID] || []).push(type);
+            });
+            Object.values(map).forEach(list => list.sort(comparePosition));
+            return map;
+        }
     },
     actions: {
         async loadTypes() {
@@ -52,6 +60,7 @@ export const useUniversalStore = defineStore('universal', {
         },
         async initialize() {
             this.connectSocket();
+            this.loadTypes();
             initialized = true;
         },
         getBlurb(id) {
@@ -219,4 +228,10 @@ export const useUniversalStore = defineStore('universal', {
 /* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */
 if (import.meta.hot) {
     import.meta.hot.accept(acceptHMRUpdate(useUniversalStore, import.meta.hot));
+}
+
+function comparePosition(a, b) {
+    let positionA = a.position ?? Number.MAX_SAFE_INTEGER;
+    let positionB = b.position ?? Number.MAX_SAFE_INTEGER;
+    return (positionA - positionB) || (a.id - b.id);
 }

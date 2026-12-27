@@ -150,14 +150,8 @@ export default {
         typesLoaded() {
             return this.universalStore.typesLoaded;
         },
-        /* parentID -> children, in position order (types without a position last, by ID) */
         childrenByParent() {
-            let map = {};
-            this.universalStore.types.forEach(type => {
-                (map[type.parentID] = map[type.parentID] || []).push(type);
-            });
-            Object.values(map).forEach(list => list.sort(comparePosition));
-            return map;
+            return this.universalStore.typesByParent;
         },
         typesByID() {
             let map = {};
@@ -283,12 +277,6 @@ export default {
     mounted() {
         if (!this.universalStore.typesLoaded) this.universalStore.loadTypes();
     }
-}
-
-function comparePosition(a, b) {
-    let positionA = a.position ?? Number.MAX_SAFE_INTEGER;
-    let positionB = b.position ?? Number.MAX_SAFE_INTEGER;
-    return (positionA - positionB) || (a.id - b.id);
 }
 </script>
 

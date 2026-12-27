@@ -8,7 +8,8 @@ export let METRIC = {
 
 /* Root node of the Type table's tree. Top-level type groups (Item, Priority, Timeframe, ...) are its children */
 export let TYPE = {
-    ROOT: 1
+    ROOT: 1,
+    MEDIUM: 27
 };
 
 export let ITEMTYPES = {
@@ -21,6 +22,8 @@ export let ITEMTYPES = {
 };
 
 export let TODOTYPE = {
+    TASK: 7,
+    EVENT: 8,
     REMINDER: 9,
     TALLY: 10,
     INVERSE: 11,
