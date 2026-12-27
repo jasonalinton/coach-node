@@ -22,6 +22,7 @@
                 <EmotionalView v-show="selectedPage == 'emotional'" />
                 <SocialView v-show="selectedPage == 'social'" />
                 <FinancialView v-show="selectedPage == 'financial'" />
+                <TypesManager v-if="selectedPage == 'types'" />
             </div>
             <div class="grid-right-panel">
                 <div class="panel-resize-handle" @mousedown="startPanelResize"></div>
@@ -46,6 +47,7 @@ import MentalView from "./components/metrics/mental/MentalView.vue";
 import EmotionalView from "./components/metrics/emotional/EmotionalView.vue";
 import SocialView from "./components/metrics/social/SocialView.vue";
 import FinancialView from "./components/metrics/financial/FinancialView.vue";
+import TypesManager from "./components/types/TypesManager.vue";
 import StoryViewer from "./components/planner/story/StoryViewer.vue";
 import { useAppStore } from '@/store/appStore'
 import { usePlannerStore } from '@/store/plannerStore'
@@ -79,6 +81,7 @@ export default {
         EmotionalView,
         SocialView,
         FinancialView,
+        TypesManager,
         StoryViewer,
         // RouterView
     },
@@ -211,7 +214,7 @@ export default {
                 this.appStore.setLeftPanelVisibility(false);
             } else if (page == 'physical') {
                 this.appStore.setLeftPanelVisibility(false);
-            } else if (['todoForm', 'goalForm'].includes(page)) {
+            } else if (['todoForm', 'goalForm', 'types'].includes(page)) {
                 this.appStore.setLeftPanelVisibility(false);
             }
         },

@@ -3,7 +3,20 @@
         <div class="container-fluid d-flex flex-row">
             <div class="d-flex flex-row">
                 <div class="d-flex flex-row">
-                    <IconButton class="icon menu-button float-left" src="/icon/menu-button.png" :width="48" :height="48"></IconButton>
+                    <IconButton ref="menuButton" class="icon menu-button float-left" :class="{ open: isAppMenuOpen }" src="/icon/menu-button.png" :width="48" :height="48"
+                                @clicked="toggleAppMenu"></IconButton>
+                    <Teleport to="body">
+                        <div v-if="isAppMenuOpen" ref="appMenu" class="app-menu" :style="appMenuPosition" role="menu">
+                            <div class="app-menu-header">SETUP</div>
+                            <button type="button" class="app-menu-item" role="menuitem" @click="openFromMenu('types')">
+                                <img src="/icon/edit-button.png" width="16" height="16"/>
+                                <span class="d-flex flex-column">
+                                    <span>Types</span>
+                                    <span class="app-menu-hint">Groups and options used across the planner</span>
+                                </span>
+                            </button>
+                        </div>
+                    </Teleport>
                     <img class="icon calendar-button float-left" src="/icon/planner-icon.png" :width="36" :height="36"
                          @click="toggleLeftPanel"/>
                     <a class="navbar-brand float-left" href="#">Inventory Planner</a>
@@ -67,6 +80,8 @@ export default {
             plannerStore: undefined,
             views,
             weekViews,
+            isAppMenuOpen: false,
+            appMenuPosition: {},
         }
     },
     created: async function() {
@@ -74,6 +89,9 @@ export default {
 
         let plannerStore = await import(`@/store/plannerStore`);
         this.plannerStore = plannerStore.usePlannerStore();
+    },
+    unmounted() {
+        this.closeAppMenu();
     },
     computed: {
         selectedDate() {
@@ -104,6 +122,35 @@ export default {
         }
     },
     methods: {
+        /* App menu (the hamburger button): setup pages such as Types */
+        toggleAppMenu() {
+            if (this.isAppMenuOpen) {
+                this.closeAppMenu();
+                return;
+            }
+            let rect = this.$refs.menuButton.$el.getBoundingClientRect();
+            this.appMenuPosition = { left: `${rect.left}px`, top: `${rect.bottom + 4}px` };
+            this.isAppMenuOpen = true;
+            document.addEventListener('mousedown', this.onAppMenuMousedown);
+            document.addEventListener('keydown', this.onAppMenuKeydown);
+        },
+        closeAppMenu() {
+            this.isAppMenuOpen = false;
+            document.removeEventListener('mousedown', this.onAppMenuMousedown);
+            document.removeEventListener('keydown', this.onAppMenuKeydown);
+        },
+        onAppMenuMousedown(e) {
+            let inMenu = this.$refs.appMenu && this.$refs.appMenu.contains(e.target);
+            let onButton = this.$refs.menuButton.$el.contains(e.target);
+            if (!inMenu && !onButton) this.closeAppMenu();
+        },
+        onAppMenuKeydown(e) {
+            if (e.key == 'Escape') this.closeAppMenu();
+        },
+        openFromMenu(page) {
+            this.closeAppMenu();
+            this.selectPage(page);
+        },
         previous() {
             this.plannerStore.selectDate(subtractDay(this.selectedDate, this.dayCount));
         },
@@ -174,5 +221,57 @@ select:hover {
 
 .arrow {
     margin-top: 2px;
+}
+
+.menu-button.open {
+    background-color: rgba(60, 64, 67, .1);
+    border-radius: 24px;
+}
+
+/* Teleported to body, so it isn't clipped by the navbar's scroll container */
+.app-menu {
+    position: fixed;
+    z-index: 2000;
+    width: 300px;
+    padding: 6px 0;
+    background-color: white;
+    border: 1px solid rgba(0, 0, 0, .15);
+    border-radius: 6px;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .15);
+    line-height: normal;
+    text-align: left;
+}
+
+.app-menu-header {
+    padding: 4px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--gray-text);
+}
+
+.app-menu-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 12px;
+    border: none;
+    background: transparent;
+    font-size: 14px;
+    text-align: left;
+    color: #212529;
+}
+
+.app-menu-item img {
+    margin-top: 2px;
+}
+
+.app-menu-item:hover {
+    background-color: var(--hover-gray);
+}
+
+.app-menu-hint {
+    font-size: 12px;
+    color: var(--gray-text);
 }
 </style>

@@ -6,6 +6,11 @@ export let METRIC = {
     FINANCIAL: 5
 };
 
+/* Root node of the Type table's tree. Top-level type groups (Item, Priority, Timeframe, ...) are its children */
+export let TYPE = {
+    ROOT: 1
+};
+
 export let ITEMTYPES = {
     ITEMTYPE: 2,
     METRIC: 3,

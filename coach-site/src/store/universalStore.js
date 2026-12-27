@@ -14,12 +14,42 @@ let initialized = false;
 
 export const useUniversalStore = defineStore('universal', {
     state: () => ({
-        blurbs: []
+        blurbs: [],
+        /* Every row of the Type table except the root, loaded by loadTypes */
+        types: [],
+        typesLoaded: false
     }),
     getters: {
         
     },
     actions: {
+        async loadTypes() {
+            let response = await postEndpoint("Universal", "GetTypes", {});
+            if (response && response.status && response.status.success) {
+                this.types = response.result;
+                this.typesLoaded = true;
+            }
+        },
+        /* Creates the type when id is 0, otherwise updates it. Resolves to the saved type, or undefined if it failed */
+        async saveType({ id, parentID, text, altText, description }) {
+            let response = await postEndpoint("Universal", "SaveType", { id: id || 0, parentID, text, altText, description });
+            if (!response || !response.status || !response.status.success) return;
+            replaceOrAddItem(response.result, this.types);
+            return response.result;
+        },
+        /* Orders the parent's children as ids. Positions change here first so the list doesn't jump while it saves */
+        async setTypePositions(parentID, ids) {
+            ids.forEach((id, index) => {
+                let type = this.types.find(x => x.id == id);
+                if (type) type.position = index + 1;
+            });
+            let response = await postEndpoint("Universal", "SetTypePositions", { parentID, ids });
+            if (response && response.status && response.status.success) {
+                response.result.forEach(type => replaceOrAddItem(type, this.types));
+            } else {
+                await this.loadTypes();
+            }
+        },
         async initialize() {
             this.connectSocket();
             initialized = true;
