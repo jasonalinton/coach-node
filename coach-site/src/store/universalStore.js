@@ -38,12 +38,14 @@ export const useUniversalStore = defineStore('universal', {
                 this.typesLoaded = true;
             }
         },
-        /* Creates the type when id is 0, otherwise updates it. Resolves to the saved type, or undefined if it failed */
+        /* Creates the type when id is 0, otherwise updates it. Resolves to the saved type, or undefined if it failed.
+         * Other clients get the change through the universal updates; this one also applies the result right away,
+         * so the caller can select a new type before the socket update arrives */
         async saveType({ id, parentID, text, altText, description }) {
             let response = await postEndpoint("Universal", "SaveType", { id: id || 0, parentID, text, altText, description });
             if (!response || !response.status || !response.status.success) return;
             replaceOrAddItem(response.result, this.types);
-            return response.result;
+            return this.onResponse(response);
         },
         /* Orders the parent's children as ids. Positions change here first so the list doesn't jump while it saves */
         async setTypePositions(parentID, ids) {
@@ -53,7 +55,7 @@ export const useUniversalStore = defineStore('universal', {
             });
             let response = await postEndpoint("Universal", "SetTypePositions", { parentID, ids });
             if (response && response.status && response.status.success) {
-                response.result.forEach(type => replaceOrAddItem(type, this.types));
+                this.onResponse(response);
             } else {
                 await this.loadTypes();
             }
@@ -156,6 +158,14 @@ export const useUniversalStore = defineStore('universal', {
             return response.result;
         },
         runUpdates(updates) {
+            if (updates.types?.length > 0) {
+                deferUpdate(() => {
+                    let types = [...this.types];
+                    updates.types.forEach(type => replaceOrAddItem(type, types));
+                    this.types = types;
+                });
+            }
+
             const hasBlurbs = updates.blurbs?.length > 0;
             const hasRemovals = updates.blurbIDsRemoved?.length > 0;
             if (!hasBlurbs && !hasRemovals) return;
