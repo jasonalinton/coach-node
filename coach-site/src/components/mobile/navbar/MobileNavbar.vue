@@ -15,6 +15,7 @@
     </nav>
     <nav v-else>
         <WorkoutPanelHeader v-if="selectedPanel == 'workout'" />
+        <DashboardPanelHeader v-else-if="selectedPanel == 'dashboard'" />
         <ItemPanelNavbar v-else-if="itemPanelHeaders.includes(selectedPanel)" />
     </nav>
 </template>
@@ -22,13 +23,14 @@
 <script>
 import ItemPanelNavbar from './ItemPanelNavbar.vue';
 import WorkoutPanelHeader from '../../planner/item-panel/workout/WorkoutPanelHeader.vue';
+import DashboardPanelHeader from '../../planner/item-panel/dashboard/DashboardPanelHeader.vue';
 import { useAppStore } from '@/store/appStore'
 import NavbarMenuButton from './component/NavbarMenuButton.vue';
 import NavbarCalendarButton from './component/NavbarCalendarButton.vue';
 
 export default {
     name: 'MobileNavbar',
-    components: { NavbarMenuButton, NavbarCalendarButton, ItemPanelNavbar, WorkoutPanelHeader },
+    components: { NavbarMenuButton, NavbarCalendarButton, ItemPanelNavbar, WorkoutPanelHeader, DashboardPanelHeader },
     props: {
         
     },
@@ -36,7 +38,7 @@ export default {
         return {
             appStore: undefined,
             /* These panels' headers replace the main navbar; their panels hide their own (showHead false) */
-            itemPanelHeaders: [ "todo", "goal", "inventory", "workout" ]
+            itemPanelHeaders: [ "todo", "goal", "inventory", "workout", "dashboard" ]
         }
     },
     created: function() {

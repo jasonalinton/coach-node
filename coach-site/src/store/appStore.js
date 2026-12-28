@@ -47,6 +47,10 @@ export const useAppStore = defineStore('app', {
             selected: (localStorage.getItem(`selected-item-panel`) == "undefined") 
                 ? undefined : localStorage.getItem(`selected-item-panel`) 
                     || "todo",
+            dashboard: {
+                /* Design version shown by DashboardPanel; switched from DashboardPanelHeader's select */
+                designVariant: localStorage.getItem('dashboard-panel-design-variant') || 'DashboardView',
+            },
             briefing: {
                 title: "Briefing",
                 // Header toggles for the BriefingRethink variant
@@ -413,6 +417,10 @@ export const useAppStore = defineStore('app', {
             this.itemPanel.workout.selectedWorkoutID = undefined;
             this.itemPanel.workout.selectedExerciseID = undefined;
             this.itemPanel.workout.activeExerciseID = undefined;
+        },
+        setDashboardPanelVariant(variant) {
+            this.itemPanel.dashboard.designVariant = variant;
+            localStorage.setItem('dashboard-panel-design-variant', variant);
         },
         setWorkoutPanelTitle(title) {
             this.itemPanel.workout.title = title;
