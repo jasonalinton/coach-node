@@ -473,7 +473,8 @@ export default {
                 let start = addDay(this.referenceDate, -14);
                 let end = addDay(this.referenceDate, 14);
                 this.physicalStore.getMealsInRange(start, end, true);
-                items = this.physicalStore.meals.map(m => ({ id: m.id, text: `${m.name} (${toDateString(m.startAt)})` }));
+                // A meal's time is its dateTime; it can be missing when the meal has no iteration
+                items = this.physicalStore.meals.map(m => ({ id: m.id, text: m.dateTime ? `${m.name} (${toDateString(m.dateTime)})` : m.name }));
             } else if (this.pickerMappingType == T.WORKOUT) {
                 if (this.workoutStore.workouts.length == 0) this.workoutStore.getWorkouts(true);
                 items = this.workoutStore.workouts.map(w => ({ id: w.id, text: w.name }));
