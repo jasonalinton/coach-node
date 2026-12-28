@@ -24,6 +24,7 @@ import DyTaskItem from './DyTaskItem.vue';
 import { blockTaskPoints, progressBand, progressEdgeStyle, taskKey } from './replan';
 import { dayPlanDate } from '@/store/plannerStore';
 import iconDeleteX from '@/assets/icons/icon-delete-x.svg';
+import { saveBlockEvent } from './taskCompletion';
 import { EVENTTYPE } from '../../../../model/constants';
 import { isToday } from '../../../../../utility/timeUtility';
 
@@ -162,8 +163,7 @@ function fetchTaskIterations() {
 
 /* Resolves to the saved event, creating it first if it only exists client-side */
 function saveEvent(event = this.event) {
-    if (event.id > 0) return Promise.resolve(event);
-    return this.eventStore.saveOrUpdateEvent(event, { idType: EVENTTYPE.BLOCKROUTINE, idRepeat: this.block.repeat?.id });
+    return saveBlockEvent(this.eventStore, this.block, event);
 }
 
 /* The planner's clock only ticks each minute. Start, End and Start again set times to the current time, so the clock

@@ -16,13 +16,14 @@
 
         <!-- Day of week toolbar -->
         <div class="week card-surface d-flex flex-row justify-content-between">
-            <div v-for="day in week" :key="day.date"
+            <div v-for="day in week" :key="+day.date"
                  class="day d-flex flex-column align-items-center"
-                 :class="{ selected: day.date == selectedDay }"
-                 @click="selectedDay = day.date">
+                 :class="{ selected: day.isSelected }"
+                 @click="selectDate(day.date)">
                 <span class="day-name">{{ day.name }}</span>
                 <span class="day-number">{{ day.number }}</span>
-                <span class="day-dot" :class="{ hidden: !day.logged && day.date != selectedDay }"></span>
+                <!-- Logged days aren't known yet: the dot only marks the selected day -->
+                <span class="day-dot" :class="{ hidden: !day.isSelected }"></span>
             </div>
         </div>
 
@@ -47,9 +48,9 @@
             <div class="section-head d-flex flex-row align-items-center" @click="toggleExpanded(section)">
                 <div class="names d-flex flex-column flex-grow-1">
                     <span class="section-title">{{ section.title }}</span>
-                    <span class="section-subtitle">{{ section.subtitle }}</span>
+                    <span class="section-subtitle">{{ subtitle(section) }}</span>
                 </div>
-                <button v-if="expanded[section.key]" class="log-btn" type="button" @click.stop>+ Log</button>
+                <button v-if="expanded[section.key] && section.canLog" class="log-btn" type="button" @click.stop>+ Log</button>
                 <button class="verify-chip d-flex flex-row align-items-center" type="button"
                         :class="{ verified: section.verified }"
                         @click.stop="section.verified = !section.verified">
@@ -60,50 +61,106 @@
                 </button>
                 <svg v-if="!expanded[section.key]" class="chevron" viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
             </div>
-            <!-- Expanded body: blank for now, each section's content comes later -->
-            <div v-if="expanded[section.key]" class="section-body"></div>
+            <!-- Expanded body. Sections without content yet are blank -->
+            <template v-if="expanded[section.key]">
+                <DashRoutines v-if="section.key == 'routines'" :routines="dayRoutines" />
+                <div v-else class="section-body"></div>
+            </template>
         </div>
     </div>
 </template>
 
 <script>
+import DashRoutines from './DashRoutines.vue';
+import { getDayBlocks, getDayRoutines, fetchDayBlocks } from '../dynamic-planner/dayBlocks';
+import { isTaskComplete } from '../dynamic-planner/taskCompletion';
+import { startOfDay, sunday, isSameDate } from '../../../../../utility/timeUtility';
+
 /* Dashboard v3 (Figma: Design Elements board, "Dashboard v3 (collapsed)").
-   Mock data only; real data is hooked up in a later step */
+   The date, week and Routines section use real data (the planner's selected date); the rest is still mock data,
+   and verification isn't saved anywhere yet */
 export default {
     name: 'DashboardV3',
+    components: { DashRoutines },
     data: function () {
         return {
-            dateLabel: 'Wednesday, Apr 2',
-            selectedDay: '2025-04-02',
-            week: [
-                { date: '2025-03-30', name: 'Sun', number: 30, logged: true },
-                { date: '2025-03-31', name: 'Mon', number: 31, logged: true },
-                { date: '2025-04-01', name: 'Tue', number: 1, logged: true },
-                { date: '2025-04-02', name: 'Wed', number: 2, logged: false },
-                { date: '2025-04-03', name: 'Thu', number: 3, logged: false },
-                { date: '2025-04-04', name: 'Fri', number: 4, logged: false },
-                { date: '2025-04-05', name: 'Sat', number: 5, logged: false },
-            ],
+            plannerStore: undefined,
+            eventStore: undefined,
+            routineStore: undefined,
+            todoStore: undefined,
+            iterationStore: undefined,
             sections: [
-                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '7h 12m · 2 of 4 checks', verified: true },
-                { key: 'routines', title: 'Routines', short: 'Routine', subtitle: '2 of 4 verified · 20/37 done', verified: true },
+                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '7h 12m · 2 of 4 checks', verified: true, canLog: true },
+                { key: 'routines', title: 'Routines', short: 'Routine', verified: true },
                 { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '4 of 6 on target', verified: true },
-                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', subtitle: 'Mood 7 · Mental 5 · Physical 8', verified: false },
-                { key: 'nutrition', title: 'Nutrition', short: 'Food', subtitle: '1,420 kcal · 2 of 3 meals', verified: false },
-                { key: 'exercise', title: 'Exercise', short: 'Gym', subtitle: 'Push Day · in progress', verified: false },
-                { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', verified: false },
+                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', subtitle: 'Mood 7 · Mental 5 · Physical 8', verified: false, canLog: true },
+                { key: 'nutrition', title: 'Nutrition', short: 'Food', subtitle: '1,420 kcal · 2 of 3 meals', verified: false, canLog: true },
+                { key: 'exercise', title: 'Exercise', short: 'Gym', subtitle: 'Push Day · in progress', verified: false, canLog: true },
+                { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', verified: false, canLog: true },
             ],
             expanded: {}
         }
     },
+    created: async function() {
+        this.plannerStore = (await import('@/store/plannerStore')).usePlannerStore();
+        this.eventStore = (await import('@/store/eventStore')).useEventStore();
+        this.routineStore = (await import('@/store/routineStore')).useRoutineStore();
+        this.todoStore = (await import('@/store/todoStore')).useTodoStore();
+        this.iterationStore = (await import('@/store/iterationStore')).useIterationStore();
+        fetchDayBlocks(this.stores, this.selectedDate);
+    },
     computed: {
+        stores() {
+            return { plannerStore: this.plannerStore, eventStore: this.eventStore, routineStore: this.routineStore,
+                todoStore: this.todoStore, iterationStore: this.iterationStore };
+        },
+        selectedDate() {
+            return this.plannerStore ? this.plannerStore.selectedDate : startOfDay(new Date());
+        },
+        dateLabel() {
+            return this.selectedDate.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+        },
+        // The selected date's week, Sunday to Saturday
+        week() {
+            let first = sunday(this.selectedDate);
+            return [0, 1, 2, 3, 4, 5, 6].map(offset => {
+                let date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + offset);
+                return {
+                    date,
+                    name: date.toLocaleDateString(undefined, { weekday: 'short' }),
+                    number: date.getDate(),
+                    isSelected: isSameDate(date, this.selectedDate),
+                };
+            });
+        },
+        // The day's routines, as the dynamic planner has them, one per routine
+        dayRoutines() {
+            let { blocks } = getDayBlocks(this.stores, this.selectedDate);
+            return getDayRoutines(blocks, task => isTaskComplete(this.iterationStore, task, this.selectedDate));
+        },
         verifiedCount() {
             return this.sections.filter(section => section.verified).length;
         }
     },
     methods: {
+        selectDate(date) {
+            if (this.plannerStore) this.plannerStore.selectDate(date);
+        },
+        subtitle(section) {
+            if (section.key != 'routines') return section.subtitle;
+            let routines = this.dayRoutines;
+            if (routines.length == 0) return 'No routines today';
+            let done = routines.reduce((sum, r) => sum + r.done, 0);
+            let total = routines.reduce((sum, r) => sum + r.total, 0);
+            return `${routines.length} ${routines.length == 1 ? 'routine' : 'routines'} · ${done}/${total} done`;
+        },
         toggleExpanded(section) {
             this.expanded[section.key] = !this.expanded[section.key];
+        }
+    },
+    watch: {
+        selectedDate() {
+            fetchDayBlocks(this.stores, this.selectedDate);
         }
     },
 }
