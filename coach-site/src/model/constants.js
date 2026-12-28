@@ -333,3 +333,9 @@ export let AILMENT = {
         { value: "Ibuprofen", text: "Ibuprofen", description: "Anti-inflammatory pain reliever. Common names: Advil, Motrin (an NSAID)" }
     ]
 };
+
+/* Daily nutrition goals (dashboard Nutrition section). Protein (g) and water (fl oz) have no stored goal:
+ * their daily goal is the latest body weight in lb (see DashNutrition) */
+export let NUTRITION_GOAL = {
+    CALORIES_PER_DAY: 2000,
+};

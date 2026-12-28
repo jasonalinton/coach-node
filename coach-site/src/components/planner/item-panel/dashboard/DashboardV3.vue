@@ -64,6 +64,7 @@
             <!-- Expanded body. Sections without content yet are blank -->
             <template v-if="expanded[section.key]">
                 <DashRoutines v-if="section.key == 'routines'" :routines="dayRoutines" />
+                <DashNutrition v-else-if="section.key == 'nutrition'" />
                 <div v-else class="section-body"></div>
             </template>
         </div>
@@ -72,6 +73,7 @@
 
 <script>
 import DashRoutines from './DashRoutines.vue';
+import DashNutrition, { dayMeals } from './DashNutrition.vue';
 import { getDayBlocks, getDayRoutines, fetchDayBlocks } from '../dynamic-planner/dayBlocks';
 import { isTaskComplete } from '../dynamic-planner/taskCompletion';
 import { startOfDay, sunday, isSameDate } from '../../../../../utility/timeUtility';
@@ -81,7 +83,7 @@ import { startOfDay, sunday, isSameDate } from '../../../../../utility/timeUtili
    and verification isn't saved anywhere yet */
 export default {
     name: 'DashboardV3',
-    components: { DashRoutines },
+    components: { DashRoutines, DashNutrition },
     data: function () {
         return {
             plannerStore: undefined,
@@ -89,12 +91,13 @@ export default {
             routineStore: undefined,
             todoStore: undefined,
             iterationStore: undefined,
+            physicalStore: undefined,
             sections: [
                 { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '7h 12m · 2 of 4 checks', verified: true, canLog: true },
                 { key: 'routines', title: 'Routines', short: 'Routine', verified: true },
                 { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '4 of 6 on target', verified: true },
                 { key: 'inventory', title: 'Inventory Log', short: 'Inv.', subtitle: 'Mood 7 · Mental 5 · Physical 8', verified: false, canLog: true },
-                { key: 'nutrition', title: 'Nutrition', short: 'Food', subtitle: '1,420 kcal · 2 of 3 meals', verified: false, canLog: true },
+                { key: 'nutrition', title: 'Nutrition', short: 'Food', verified: false, canLog: true },
                 { key: 'exercise', title: 'Exercise', short: 'Gym', subtitle: 'Push Day · in progress', verified: false, canLog: true },
                 { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', verified: false, canLog: true },
             ],
@@ -107,6 +110,7 @@ export default {
         this.routineStore = (await import('@/store/routineStore')).useRoutineStore();
         this.todoStore = (await import('@/store/todoStore')).useTodoStore();
         this.iterationStore = (await import('@/store/iterationStore')).useIterationStore();
+        this.physicalStore = (await import('@/store/physicalStore')).usePhysicalStore();
         fetchDayBlocks(this.stores, this.selectedDate);
     },
     computed: {
@@ -147,12 +151,22 @@ export default {
             if (this.plannerStore) this.plannerStore.selectDate(date);
         },
         subtitle(section) {
+            if (section.key == 'nutrition') return this.nutritionSubtitle();
             if (section.key != 'routines') return section.subtitle;
             let routines = this.dayRoutines;
             if (routines.length == 0) return 'No routines today';
             let done = routines.reduce((sum, r) => sum + r.done, 0);
             let total = routines.reduce((sum, r) => sum + r.total, 0);
             return `${routines.length} ${routines.length == 1 ? 'routine' : 'routines'} · ${done}/${total} done`;
+        },
+        // "1,420 kcal · 2 of 3 meals": the day's calories and its meals eaten
+        nutritionSubtitle() {
+            if (!this.physicalStore) return '';
+            let day = +startOfDay(this.selectedDate);
+            let totals = this.physicalStore.nutrientHistory.find(d => +startOfDay(new Date(d.date)) == day);
+            let meals = dayMeals(this.physicalStore, this.selectedDate);
+            let calories = `${Math.round(totals ? totals.calories : 0).toLocaleString()} kcal`;
+            return meals.length ? `${calories} · ${meals.filter(m => m.wasConsumed).length} of ${meals.length} meals` : calories;
         },
         toggleExpanded(section) {
             this.expanded[section.key] = !this.expanded[section.key];

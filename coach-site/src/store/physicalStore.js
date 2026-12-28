@@ -70,8 +70,9 @@ export const usePhysicalStore = defineStore('physical', {
                     // sortAsc(_this.meals, 'dateTime');
                 });
             }
+            // A meal's time is its dateTime (its iteration's start); startAt and endAt can be Dates or timestamps
             return this.meals.filter(meal =>
-                +new Date(meal.startAt) >= startAt && +new Date(meal.startAt) <= endAt
+                meal.dateTime && +new Date(meal.dateTime) >= +startAt && +new Date(meal.dateTime) <= +endAt
             );
         },
         async getRecentFoodItems() {
