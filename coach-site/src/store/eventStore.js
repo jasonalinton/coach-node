@@ -91,6 +91,16 @@ export const useEventStore = defineStore('event', {
             return postEndpoint("Event", "MapIterationToEvent", { idEvent, idIteration })
             .then(response => response?.result);
         },
+        /* Maps the iteration to the event, taking it off any other event (e.g. a task moved into a block) */
+        async moveIterationToEvent(idEvent, idIteration) {
+            return postEndpoint("Event", "MoveIterationToEvent", { idEvent, idIteration })
+            .then(response => response?.result);
+        },
+        /* Takes the iteration off the event; the iteration itself stays */
+        async unmapIterationFromEvent(idEvent, idIteration) {
+            return postEndpoint("Event", "UnmapIterationFromEvent", { idEvent, idIteration })
+            .then(response => response?.result);
+        },
         async updateEvent(eventID, text, start, end) {
             return postEndpoint("Event", "UpdateEvent", {eventID, text, start, end});
         },

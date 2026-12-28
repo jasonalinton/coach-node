@@ -123,6 +123,8 @@ export default {
                     key: `repeat-${repeat.id}`,
                     repeat,
                     event,
+                    // A block routine with todo types can be empty until it's planned, so it's still shown
+                    hasTodoTypes: (routine?.types || []).some(type => type.parentID == ITEMTYPES.TODO),
                     orderTime: repeatOrderTime(repeat),
                     ...this.getBlockTasks(event, repeat, routine),
                 };
@@ -135,7 +137,7 @@ export default {
                     orderTime: repeatOrderTime(this.plannerStore.repeats.find(r => r.id == event.idRepeat)) }));
 
             applySplits(blocks, this.dayPlan?.splits);
-            return blocks.filter(b => b.tasks.length > 0);
+            return blocks.filter(b => b.tasks.length > 0 || b.hasTodoTypes);
         },
         dayPlan() {
             return (this.plannerStore && this.selectedDate) ? this.plannerStore.getDayPlan(this.selectedDate) : undefined;
@@ -148,7 +150,7 @@ export default {
             return this.allBlocks
                 .filter(block => !removedBlockKeys.has(block.key))
                 .map(block => ({ ...block, tasks: block.tasks.filter(task => !removedTaskKeys.has(taskKey(task))) }))
-                .filter(block => block.tasks.length > 0);
+                .filter(block => block.tasks.length > 0 || block.hasTodoTypes);
         },
         blockEvents() {
             if (!this.eventStore || !this.selectedDate) return [];

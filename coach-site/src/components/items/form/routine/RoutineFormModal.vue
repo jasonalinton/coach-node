@@ -1,6 +1,10 @@
 <template>
-    <div :id="`routine-form-modal-${id}`" class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
+    <div :id="`routine-form-modal-${id}`" class="modal-dialog modal-fullscreen-md-down modal-dialog modal-dialog-centered modal-dialog-scrollable"
+         :class="showBlockForm ? 'block-routine-dialog' : 'modal-xl'">
+        <!-- Block routines have their own form -->
+        <BlockRoutineForm v-if="showBlockForm" :id="id"
+                          @closeItemModal="$emit('closeItemModal')" @switchKind="switchKind"/>
+        <div v-else class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" :id="`routine-${id}-ModalLabel`">{{ (routine) ? routine.id : "" }}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -26,7 +30,7 @@
                             </div>
                             <div class="form-check">
                                 <input class="form-check-input mt-1" type="checkbox" value="" id="is-block-routine" 
-                                       v-model="isBlockRoutine">
+                                       v-model="isBlockRoutine" @change="isBlockRoutine && switchKind('block')">
                                 <label class="form-check-label float-start" for="is-block-routine">
                                     Block-Routine
                                 </label>
@@ -81,11 +85,12 @@ import { mapTodos, createAndMapItem } from '../../../../api/routineAPI';
 import RepeatControl from '../component/RepeatControl2.vue';
 import FormItemList from '../component/FormItemList.vue';
 import ItemMapper from '../component/ItemMapper.vue'
+import BlockRoutineForm from './BlockRoutineForm.vue';
 import { clone, replaceItem, addOrReplaceItem, sortItems, sortAsc } from '../../../../../utility';
 
 export default {
     name: "RoutineFormModal",
-    components: { RepeatControl, ItemMapper, FormItemList },
+    components: { RepeatControl, ItemMapper, FormItemList, BlockRoutineForm },
     props: {
       id: Number
     },
@@ -96,6 +101,8 @@ export default {
             text: undefined,
             isTaskRoutine: undefined,
             isBlockRoutine: undefined,
+            // 'block' shows BlockRoutineForm. New routines start as block routines
+            kind: undefined,
             repeats: {
                 value: [],
                 added: [],
@@ -123,9 +130,13 @@ export default {
         this.plannerStore = plannerStore.usePlannerStore();
 
         let routine = this.store.getItem(this.id);
+        this.kind = (!routine || routine.isBlockRoutine) ? 'block' : 'task';
         this.setProps(routine);
     },
     computed: {
+        showBlockForm() {
+            return this.kind == 'block';
+        },
         routine() {
             if (this.store) {
                 let routine = this.store.getItem(this.id);
@@ -158,8 +169,8 @@ export default {
 
             this.text = (routine) ? routine.text : "";
 
-            this.isTaskRoutine = routine.isTaskRoutine;
-            this.isBlockRoutine = routine.isBlockRoutine;
+            this.isTaskRoutine = routine ? routine.isTaskRoutine : false;
+            this.isBlockRoutine = routine ? routine.isBlockRoutine : false;
 
             this.repeats.value = (routine) ? clone(routine.repeats) : [],
             this.repeats.added = [];
@@ -167,6 +178,14 @@ export default {
             this.repeats.deletedIDs = [];
 
             this.initialized = true;
+        },
+        /* From the block form's kind switch: show this form as a task routine (saved when this form is saved) */
+        switchKind(kind) {
+            if (kind == 'task') {
+                this.isTaskRoutine = true;
+                this.isBlockRoutine = false;
+            }
+            this.kind = kind;
         },
         setSelectedRepeat(repeatID) {
             this.selectedRepeatID = repeatID;
@@ -232,6 +251,13 @@ export default {
     },
 }
 </script>
+
+<style>
+/* Unscoped: the dialog's width is set by Bootstrap's .modal-dialog */
+.block-routine-dialog {
+    max-width: 640px;
+}
+</style>
 
 <style scoped>
 #text {
