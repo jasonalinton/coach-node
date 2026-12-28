@@ -93,6 +93,11 @@ export const useRoutineStore = defineStore('routine', {
             return postEndpoint("Routine", "SaveRoutine", model)
             .then(response => response.result);
         },
+        /* The block routine form, in one request: routine, todos, todo types and recommended times. Resolves to the routine */
+        saveBlockRoutine(model) {
+            return postEndpoint("Routine", "SaveBlockRoutine", model)
+            .then(response => response?.result);
+        },
         saveRepeat(repeat) {
             return postEndpoint("Routine", "SaveRoutineRepeat", { repeat })
             .then(response => response.result);

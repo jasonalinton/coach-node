@@ -28,7 +28,7 @@
                         <button type="button" class="remove" :aria-label="`Remove ${todo.text}`" @click="removeTodo(todo.id)">×</button>
                     </div>
                     <span v-if="fixedTodos.length == 0" class="empty">None. Every task is chosen when the block is planned.</span>
-                    <button type="button" class="link text-start" :disabled="isSaving" @click="addTodoClicked">+ Add todo</button>
+                    <button type="button" class="link text-start" :disabled="isSaving" @click="isMappingTodos = true">+ Add todo</button>
                 </div>
 
                 <div class="sub d-flex flex-column">
@@ -62,8 +62,8 @@
                     <span class="section-head">Recommended times</span>
                     <button type="button" class="link ms-auto" :disabled="isSaving || editing != null" @click="addTime">+ Add time</button>
                 </div>
-                <template v-for="time in recommendedTimes" :key="time.id">
-                    <div v-if="editing && editing.id == time.id" class="time-editor d-flex flex-column">
+                <template v-for="time in recommendedTimes" :key="time.key">
+                    <div v-if="editing && editing.key == time.key" class="time-editor d-flex flex-column">
                         <div class="days d-flex flex-row">
                             <button v-for="day in DAYS" :key="day.index" type="button" class="day"
                                     :class="{ selected: editing.dayIndecies.includes(day.index) }"
@@ -77,19 +77,19 @@
                         </div>
                         <span v-if="editingError" class="error">{{ editingError }}</span>
                         <div class="d-flex flex-row align-items-center gap-2">
-                            <button v-if="editing.id > 0" type="button" class="link danger" @click="deleteTime(editing)">Delete</button>
-                            <button type="button" class="btn-secondary-sm ms-auto" @click="editing = null">Cancel</button>
-                            <button type="button" class="btn-primary-sm" :disabled="!!editingError" @click="saveTime">Save</button>
+                            <button v-if="!editing.isNew" type="button" class="link danger" @click="deleteTime(editing)">Delete</button>
+                            <button type="button" class="btn-secondary-sm ms-auto" @click="cancelTime">Cancel</button>
+                            <button type="button" class="btn-primary-sm" :disabled="!!editingError" @click="applyTime">Done</button>
                         </div>
                     </div>
                     <div v-else class="time-row d-flex flex-row align-items-center">
                         <span class="days-label">{{ time.daysLabel }}</span>
                         <span class="range flex-grow-1 text-start">{{ time.rangeLabel }}</span>
                         <span class="minutes">{{ formatMinutes(time.minutes) }}</span>
-                        <button type="button" class="link" :disabled="editing != null" @click="editTime(time.repeat)">Edit</button>
+                        <button type="button" class="link" :disabled="editing != null" @click="editTime(time)">Edit</button>
                     </div>
                 </template>
-                <span v-if="recommendedTimes.length == 0 && !(editing && editing.id < 0)" class="empty">
+                <span v-if="recommendedTimes.length == 0" class="empty">
                     No times yet. Add one so the block shows on the calendar and can be planned.
                 </span>
                 <span class="hint">Shown as blocks on the calendar and in the dynamic planner.</span>
@@ -115,21 +115,20 @@
 
         <!-- Adding todos -->
         <div v-if="isMappingTodos" class="form-body">
-            <ItemMapper itemType="todo" :selectedIDs="todoIDs"
+            <ItemMapper itemType="todo" :selectedIDs="draftTodoIDs"
                         @close="isMappingTodos = false" @cancel="isMappingTodos = false" @select="selectTodos"/>
         </div>
 
         <!-- Footer -->
         <div v-if="!isMappingTodos" class="form-footer d-flex flex-row align-items-center">
-            <span class="note">No events or tasks are created on save.</span>
+            <span class="note">{{ hasChanges ? 'Nothing is saved until you click Save. No events or tasks are created.' : 'No events or tasks are created on save.' }}</span>
             <button type="button" class="btn-secondary-sm ms-auto" data-bs-dismiss="modal">Cancel</button>
-            <button type="button" class="btn-primary-sm" :disabled="!text || isSaving" @click="save">Save</button>
+            <button type="button" class="btn-primary-sm" :disabled="!text || isSaving || !!editingError" @click="save">{{ isSaving ? 'Saving…' : 'Save' }}</button>
         </div>
     </div>
 </template>
 
 <script>
-import { mapTodos } from '../../../../api/routineAPI';
 import ItemMapper from '../component/ItemMapper.vue';
 import BlockTypePicker from './BlockTypePicker.vue';
 import { todoTypeOptions } from '../todo/todoTypeOptions';
@@ -166,14 +165,20 @@ export default {
             todoStore: null,
             universalStore: null,
             plannerStore: null,
-            // A new routine gets its ID when it's first saved
+            // A new routine gets its ID when it's saved
             routineID: this.id,
+            // The form is a draft: nothing is saved until Save, which sends it all in one request
             text: '',
+            draftTodoIDs: [],
             todoTypeIDs: [],
+            // Recommended times: { key, id, dayIndecies, startTime, endTime, isDirty }
+            times: [],
+            removedTimeIDs: [],
+            nextTimeKey: -1,
             isPickerOpen: false,
             isMappingTodos: false,
             isSaving: false,
-            // The recommended time being edited: { id, dayIndecies, startTime, endTime, repeat }
+            // A copy of the recommended time being edited: { key, isNew, dayIndecies, startTime, endTime }
             editing: null,
             DAYS,
         }
@@ -199,7 +204,16 @@ export default {
         },
         fixedTodos() {
             if (!this.todoStore) return [];
-            return this.todoIDs.map(id => this.todoStore.getItem(id)).filter(todo => todo);
+            return this.draftTodoIDs.map(id => this.todoStore.getItem(id)).filter(todo => todo);
+        },
+        hasChanges() {
+            let routine = this.routine;
+            if (!routine) return !!this.text || this.draftTodoIDs.length > 0 || this.todoTypeIDs.length > 0 || this.times.length > 0;
+            return this.text != routine.text
+                || this.draftTodoIDs.join() != this.todoIDs.join()
+                || this.todoTypeIDs.join() != savedTodoTypeIDs(routine).join()
+                || this.removedTimeIDs.length > 0
+                || this.times.some(time => time.isDirty);
         },
         typeOptions() {
             return todoTypeOptions(this.universalStore);
@@ -216,20 +230,20 @@ export default {
             });
             return counts;
         },
+        // The draft times, plus a new one while it's being added
         recommendedTimes() {
-            return (this.routine?.repeats || [])
-                .filter(repeat => repeat.startTime)
-                .map(repeat => ({
-                    id: repeat.id,
-                    repeat,
-                    daysLabel: daysLabel(repeat),
-                    rangeLabel: `${formatTime(repeat.startTime)} – ${formatTime(repeat.endTime)}`,
-                    minutes: minutesBetween(repeat.startTime, repeat.endTime),
-                }));
+            let times = [...this.times];
+            if (this.editing?.isNew) times.push(this.editing);
+            return times.map(time => ({
+                ...time,
+                daysLabel: daysLabel(time.dayIndecies),
+                rangeLabel: `${formatTime(time.startTime)} – ${formatTime(time.endTime)}`,
+                minutes: minutesBetween(time.startTime, time.endTime),
+            }));
         },
         // Until blocks are tracked, the usual time is the recommended times' average length
         usualMinutes() {
-            let lengths = this.recommendedTimes.map(time => time.minutes).filter(minutes => minutes > 0);
+            let lengths = this.times.map(time => minutesBetween(time.startTime, time.endTime)).filter(minutes => minutes > 0);
             if (lengths.length == 0) return 0;
             return Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length);
         },
@@ -266,8 +280,20 @@ export default {
         setProps() {
             let routine = this.routine;
             this.text = routine ? routine.text : '';
+            this.draftTodoIDs = [...this.todoIDs];
             // A routine's types hold its kinds (task/block routine) and, for a block routine, its todo types
-            this.todoTypeIDs = (routine?.types || []).filter(type => type.parentID == ITEMTYPES.TODO).map(type => type.id);
+            this.todoTypeIDs = routine ? savedTodoTypeIDs(routine) : [];
+            this.times = (routine?.repeats || [])
+                .filter(repeat => repeat.isBlock !== false && repeat.startTime && !hasEnded(repeat))
+                .map(repeat => ({
+                    key: repeat.id,
+                    id: repeat.id,
+                    dayIndecies: repeatDays(repeat),
+                    startTime: toInputTime(repeat.startTime),
+                    endTime: toInputTime(repeat.endTime),
+                    isDirty: false,
+                }));
+            this.removedTimeIDs = [];
         },
         estimateOf(todo) {
             return todo.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES;
@@ -277,88 +303,76 @@ export default {
             if (this.todoTypeIDs.includes(id)) this.todoTypeIDs = this.todoTypeIDs.filter(x => x != id);
             else this.todoTypeIDs = [...this.todoTypeIDs, id];
         },
-        /* Saves the routine; a new one is created and gets its ID. Resolves to the routine ID */
-        async saveRoutine() {
+        /* Saves the whole form in one request: the routine, its todos, todo types and recommended times */
+        async save() {
+            if (!this.text || this.isSaving) return;
+            // A time still open in the editor is kept, as if Done was clicked
+            if (this.editing) {
+                if (this.editingError) return;
+                this.applyTime();
+            }
             this.isSaving = true;
             try {
-                let routine = await this.routineStore.saveRoutine({
+                let routine = await this.routineStore.saveBlockRoutine({
                     id: this.routineID > 0 ? this.routineID : -1,
-                    text: this.text || 'Block routine',
-                    isTaskRoutine: false,
-                    isBlockRoutine: true,
-                    todoTypeIDs: [...this.todoTypeIDs]
+                    text: this.text,
+                    todoIDs: [...this.draftTodoIDs],
+                    todoTypeIDs: [...this.todoTypeIDs],
+                    times: this.times.filter(time => time.isDirty).map(time => ({
+                        id: time.id > 0 ? time.id : -1,
+                        dayIndecies: time.dayIndecies.length == 7 ? [] : [...time.dayIndecies],
+                        startTime: time.startTime,
+                        endTime: time.endTime,
+                    })),
+                    removedTimeIDs: [...this.removedTimeIDs],
                 });
-                if (routine?.id) this.routineID = routine.id;
-                return this.routineID;
+                // On an error the API shows it and the form stays open with the draft
+                if (!routine?.id) return;
+                this.routineID = routine.id;
+                // The calendar and dynamic planner read the planner store's repeats, which only load at startup
+                this.plannerStore.getRepeatsAndTimePairs();
+                this.$emit('closeItemModal');
             } finally {
                 this.isSaving = false;
             }
         },
-        async save() {
-            if (!this.text) return;
-            await this.saveRoutine();
-            this.$emit('closeItemModal');
-        },
-        /* Todos and times need the routine to exist, so a new routine is saved first */
-        async ensureSaved() {
-            if (this.routineID > 0) return this.routineID;
-            return this.saveRoutine();
-        },
-        async addTodoClicked() {
-            if (await this.ensureSaved() > 0) this.isMappingTodos = true;
-        },
         selectTodos(addedIDs, removedIDs) {
-            mapTodos(this.routineID, addedIDs, removedIDs);
+            let ids = this.draftTodoIDs.filter(id => !removedIDs.includes(id));
+            addedIDs.forEach(id => { if (!ids.includes(id)) ids.push(id); });
+            this.draftTodoIDs = ids;
             this.isMappingTodos = false;
         },
         removeTodo(todoID) {
-            mapTodos(this.routineID, [], [todoID]);
+            this.draftTodoIDs = this.draftTodoIDs.filter(id => id != todoID);
         },
-        async addTime() {
-            if (await this.ensureSaved() <= 0) return;
-            this.editing = { id: -1, dayIndecies: [...WEEKDAYS], startTime: '07:00', endTime: '09:00', repeat: undefined };
+        addTime() {
+            this.editing = { key: this.nextTimeKey--, isNew: true, dayIndecies: [...WEEKDAYS], startTime: '07:00', endTime: '09:00' };
         },
-        editTime(repeat) {
-            let dayIndecies = (repeat.idTimeframe == REPETITION.WEEKLY && repeat.dayIndecies?.length > 0)
-                ? [...repeat.dayIndecies] : DAYS.map(day => day.index);
-            this.editing = { id: repeat.id, dayIndecies, startTime: toInputTime(repeat.startTime), endTime: toInputTime(repeat.endTime), repeat };
+        editTime(time) {
+            this.editing = { key: time.key, isNew: false, dayIndecies: [...time.dayIndecies], startTime: time.startTime, endTime: time.endTime };
         },
         toggleDay(index) {
             let days = this.editing.dayIndecies;
             this.editing.dayIndecies = days.includes(index) ? days.filter(x => x != index) : [...days, index].sort();
         },
-        /* Saves the time as a block repeat of the routine: every day is a daily repeat, otherwise weekly on those days */
-        saveTime() {
+        /* Keeps the edited time in the draft */
+        applyTime() {
             if (this.editingError) return;
-            let base = this.editing.repeat || this.plannerStore.createRepeat();
-            let everyDay = this.editing.dayIndecies.length == 7;
-            let repeat = {
-                id: this.editing.id,
-                idInheritance: base.idInheritance,
-                idTodoMappingType: base.idTodoMappingType,
-                isOwner: true,
-                itemID: this.routineID,
-                itemType: 'routine',
-                idTimeframe: everyDay ? REPETITION.DAILY : REPETITION.WEEKLY,
-                idType: base.idType,
-                points: base.points || null,
-                interval: 1,
-                frequency: everyDay ? 1 : this.editing.dayIndecies.length,
-                dayIndecies: everyDay ? [] : [...this.editing.dayIndecies],
-                startDate: base.startDate,
-                endDate: base.endDate,
-                startTime: this.editing.startTime,
-                endTime: this.editing.endTime,
-                isBlock: true,
-                isEventVisible: base.isEventVisible,
-                isRecommended: base.isRecommended,
-            };
-            // The calendar and dynamic planner read the planner store's repeats, which only load at startup
-            Promise.resolve(this.routineStore.saveRepeat(repeat)).then(() => this.plannerStore.getRepeatsAndTimePairs());
+            let edited = { dayIndecies: [...this.editing.dayIndecies], startTime: this.editing.startTime, endTime: this.editing.endTime, isDirty: true };
+            if (this.editing.isNew) {
+                this.times = [...this.times, { key: this.editing.key, id: undefined, ...edited }];
+            } else {
+                this.times = this.times.map(time => time.key == this.editing.key ? { ...time, ...edited } : time);
+            }
+            this.editing = null;
+        },
+        cancelTime() {
             this.editing = null;
         },
         deleteTime(editing) {
-            Promise.resolve(this.todoStore.deleteOrArchiveRepeat(this.routineID, editing.id)).then(() => this.plannerStore.getRepeatsAndTimePairs());
+            let time = this.times.find(time => time.key == editing.key);
+            if (time?.id > 0) this.removedTimeIDs = [...this.removedTimeIDs, time.id];
+            this.times = this.times.filter(time => time.key != editing.key);
             this.editing = null;
         },
     },
@@ -368,6 +382,24 @@ export default {
             if (routine && !old) this.setProps();
         },
     },
+}
+
+function savedTodoTypeIDs(routine) {
+    return (routine.types || []).filter(type => type.parentID == ITEMTYPES.TODO).map(type => type.id);
+}
+
+/* A repeat's days, 1 = Sunday ... 7 = Saturday; a daily repeat is every day */
+function repeatDays(repeat) {
+    if (repeat.idTimeframe == REPETITION.WEEKLY && repeat.dayIndecies?.length > 0) return [...repeat.dayIndecies].sort();
+    return DAYS.map(day => day.index);
+}
+
+/* A removed time that was used is ended rather than deleted */
+function hasEnded(repeat) {
+    if (!repeat.endDate) return false;
+    let now = new Date();
+    let today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return String(repeat.endDate).slice(0, 10) <= today;
 }
 
 /* "HH:mm" or "HH:mm:ss" -> "HH:mm" for a time input */
@@ -391,10 +423,8 @@ function formatTime(time) {
     return `${hour}:${String(m).padStart(2, '0')} ${suffix}`;
 }
 
-function daysLabel(repeat) {
-    if (repeat.idTimeframe == REPETITION.DAILY) return 'Every day';
-    if (repeat.idTimeframe != REPETITION.WEEKLY) return 'Repeats';
-    let days = [...(repeat.dayIndecies || [])].sort();
+function daysLabel(dayIndecies) {
+    let days = [...(dayIndecies || [])].sort();
     if (days.length == 0 || days.length == 7) return 'Every day';
     if (days.join() == WEEKDAYS.join()) return 'Weekdays';
     if (days.join() == WEEKEND.join()) return 'Weekends';
