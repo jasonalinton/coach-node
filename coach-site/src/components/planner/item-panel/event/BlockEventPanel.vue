@@ -192,13 +192,10 @@
 <script>
 import DyTaskItem from '../dynamic-planner/DyTaskItem.vue';
 import { getTodosInOrder } from '../dynamic-planner/todosInOrder';
-import { EVENTTYPE, ITEMTYPES } from '../../../../model/constants';
+import { EVENTTYPE } from '../../../../model/constants';
 import { startOfDay, endOfDay, toShortWeekdayString, toShortTimeString } from '../../../../../utility/timeUtility';
 import { sortAsc } from '../../../../../utility';
-
-// Same default as the dynamic planner when a todo has no estimate
-const DEFAULT_TIME_ESTIMATE_MINUTES = 15;
-const todoIDOf = iteration => iteration.idTodo ?? iteration.todoID;
+import { DEFAULT_TIME_ESTIMATE_MINUTES, todoIDOf, blockTodoTypes, getBlockCandidates, dynamicFill } from './blockCandidates';
 
 /* A block routine's event. A block holds the routine's todos (always included) and tasks planned from its todo types.
  * Not planned yet -> Start now or plan it (manual / dynamic); planning edits the time and picks tasks, saved together;
@@ -207,7 +204,9 @@ export default {
     name: 'BlockEventPanel',
     components: { DyTaskItem },
     props: {
-        _event: Object
+        _event: Object,
+        // Opens straight into planning (e.g. Plan tasks now in sprint planning)
+        startPlanning: { type: Boolean, default: false },
     },
     data: function() {
         return {
@@ -243,6 +242,7 @@ export default {
         this.goalStore = (await import(`@/store/goalStore`)).useGoalStore();
         this.loadDay();
         this.loadPriority();
+        if (this.startPlanning) this.beginPlanning(false);
     },
     computed: {
         /* Blocks that aren't saved yet carry their repeat (the calendar's use the repeat's ID as theirs, so the ID alone
@@ -284,7 +284,7 @@ export default {
             return this.liveEvent?.text || this.routine?.text || 'Block';
         },
         todoTypes() {
-            return (this.routine?.types || []).filter(type => type.parentID == ITEMTYPES.TODO);
+            return blockTodoTypes(this.routine);
         },
         hasTypes() {
             return this.todoTypes.length > 0;
@@ -374,37 +374,11 @@ export default {
             if (this.fixedTasks.length > 0) return `${formatMinutes(this.fixedMinutes)} is set. About ${formatMinutes(open)} is open for ${types}.`;
             return `${formatMinutes(this.blockMinutes)} to plan from ${types}.`;
         },
-        /* Todos of the block's types that could go in it: not the routine's todos, not already in the block, not done that
-         * day. Real when the todo has an open iteration that day (it can be moved here or a new task added), otherwise
-         * phantom: its task is made when it's planned, as its own repeat's task when it has one */
+        /* Todos of the block's types that could go in it, ranked by priority (see getBlockCandidates) */
         candidates() {
-            if (!this.todoStore || !this.iterationStore || !this.day || !this.hasTypes) return [];
-            let typeIDs = this.todoTypes.map(type => type.id);
-            let fixedIDs = this.routine?.todoIDs || [];
-            let inBlock = this.typeTasks.map(item => todoIDOf(item.iteration));
-            return this.todoStore.todos
-                .filter(todo => typeIDs.includes(todo.typeID) && !todo.isDeleted && !fixedIDs.includes(todo.id) && !inBlock.includes(todo.id))
-                .map(todo => {
-                    let dayIterations = this.iterationStore.getTodoIterationsOnDate(todo.id, this.day);
-                    if (dayIterations.some(i => i.completedAt)) return undefined;
-                    let iteration = dayIterations.find(i => i.id > 0 && !i.attemptedAt);
-                    let repeat = ownRepeat(todo);
-                    let type = this.todoTypes.find(type => type.id == todo.typeID);
-                    let source = iteration ? 'Already planned that day' : (repeat ? 'From a repeat' : 'New task');
-                    let label = this.priority.labels[todo.id];
-                    let rank = this.priority.todoIDs.indexOf(todo.id);
-                    return {
-                        todo, iteration, repeat,
-                        isPhantom: !iteration,
-                        minutes: todo.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES,
-                        meta: [label ? priorityText(label) : undefined, type.text, source].filter(x => x).join(' · '),
-                        rank: rank < 0 ? Infinity : rank,
-                        typeIndex: typeIDs.indexOf(todo.typeID),
-                    };
-                })
-                .filter(candidate => candidate)
-                // Priority goals' todos first, in their order; then the rest by type and name
-                .sort((a, b) => (a.rank - b.rank) || a.typeIndex - b.typeIndex || a.todo.text.localeCompare(b.todo.text));
+            if (!this.hasTypes) return [];
+            return getBlockCandidates({ todoStore: this.todoStore, iterationStore: this.iterationStore, routine: this.routine,
+                day: this.day, priority: this.priority, excludeTodoIDs: this.typeTasks.map(item => todoIDOf(item.iteration)) });
         },
         /* Planning */
         draftBlockMinutes() {
@@ -479,11 +453,6 @@ export default {
     },
 }
 
-/* The todo's own repeat (not a routine block's), so a task planned from it is that repeat's task */
-function ownRepeat(todo) {
-    return (todo.repeats || []).find(repeat => !repeat.routineRepeatID && !repeat.isRoutineRepeat);
-}
-
 function minutesBetween(start, end) {
     if (!start || !end) return 0;
     let [sh, sm] = start.split(':').map(Number);
@@ -506,11 +475,6 @@ function formatMinutes(minutes) {
 /* The priority goals' todo order, as the dynamic planner's Replan uses it */
 async function loadPriority() {
     this.priority = await getTodosInOrder(this.goalStore);
-}
-
-/* "Primary · Charisma University" */
-function priorityText(label) {
-    return label.goal ? `${label.priority} · ${label.goal}` : `${label.priority} goal`;
 }
 
 /* The day's iterations, so candidates and the routine's todos can find theirs */
@@ -554,11 +518,9 @@ async function beginPlanning(dynamic) {
     this.isPlanning = true;
     if (dynamic) {
         // Greedy fill in suggestion order. An existing task is moved here (it's already planned for this day)
-        this.candidates.forEach(candidate => {
-            if (candidate.minutes <= this.draftOpenMinutes) {
-                this.draft.items.push({ key: `new-${candidate.todo.id}`, todo: candidate.todo, iteration: candidate.iteration,
-                    repeat: candidate.repeat, mode: candidate.iteration ? 'move' : 'new', minutes: candidate.minutes });
-            }
+        dynamicFill(this.candidates, this.draftOpenMinutes).forEach(candidate => {
+            this.draft.items.push({ key: `new-${candidate.todo.id}`, todo: candidate.todo, iteration: candidate.iteration,
+                repeat: candidate.repeat, mode: candidate.iteration ? 'move' : 'new', minutes: candidate.minutes });
         });
     }
 }

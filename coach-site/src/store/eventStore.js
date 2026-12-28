@@ -126,6 +126,25 @@ export const useEventStore = defineStore('event', {
             this.events = sortAsc(events);
             return response.result;
         },
+        /* Loads the events in the range into the store; resolves once they're in */
+        async fetchEvents(start, end) {
+            let fetched = await getEvents(start, end);
+            let events = [...this.events];
+            (fetched || []).forEach(event => replaceOrAddItem(event, events));
+            this.events = sortAsc(events);
+            return fetched;
+        },
+        /* Schedules sprint planning's blocks, with their tasks, in one request (all or nothing). Resolves to the created
+         * events ([{ clientKey, event }]), or undefined if it failed (the error is shown) */
+        async scheduleBlocks(blocks) {
+            const response = await postEndpoint("Event", "ScheduleBlocks", { blocks });
+            if (!response?.status?.success) return;
+
+            let events = [...this.events];
+            response.result.createdEvents.forEach(created => replaceOrAddItem(created.event, events));
+            this.events = sortAsc(events);
+            return response.result.createdEvents;
+        },
         async deleteEvent(eventID) {
             return postEndpoint("Event", "DeleteEvent", { eventID });
         },
