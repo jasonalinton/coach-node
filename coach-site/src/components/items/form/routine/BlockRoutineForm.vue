@@ -6,7 +6,7 @@
             <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
 
-        <div v-if="!isMappingTodos" class="form-body d-flex flex-column">
+        <div class="form-body d-flex flex-column">
             <!-- Routine kind -->
             <div class="segmented d-flex flex-row">
                 <button type="button" @click="$emit('switchKind', 'task')">Task routine</button>
@@ -28,7 +28,12 @@
                         <button type="button" class="remove" :aria-label="`Remove ${todo.text}`" @click="removeTodo(todo.id)">×</button>
                     </div>
                     <span v-if="fixedTodos.length == 0" class="empty">None. Every task is chosen when the block is planned.</span>
-                    <button type="button" class="link text-start" :disabled="isSaving" @click="isMappingTodos = true">+ Add todo</button>
+                    <div class="picker-anchor align-self-start">
+                        <button type="button" class="link text-start" :disabled="isSaving" @click="isTodoPickerOpen = !isTodoPickerOpen">+ Add todo</button>
+                        <BlockTodoPicker v-if="isTodoPickerOpen" class="picker"
+                                         :todos="todoStore ? todoStore.todos : []" :selectedIDs="draftTodoIDs" :typeOptions="typeOptions"
+                                         @toggle="toggleTodo" @close="isTodoPickerOpen = false"/>
+                    </div>
                 </div>
 
                 <div class="sub d-flex flex-column">
@@ -113,14 +118,8 @@
             </section>
         </div>
 
-        <!-- Adding todos -->
-        <div v-if="isMappingTodos" class="form-body">
-            <ItemMapper itemType="todo" :selectedIDs="draftTodoIDs"
-                        @close="isMappingTodos = false" @cancel="isMappingTodos = false" @select="selectTodos"/>
-        </div>
-
         <!-- Footer -->
-        <div v-if="!isMappingTodos" class="form-footer d-flex flex-row align-items-center">
+        <div class="form-footer d-flex flex-row align-items-center">
             <span class="note">{{ hasChanges ? 'Nothing is saved until you click Save. No events or tasks are created.' : 'No events or tasks are created on save.' }}</span>
             <button type="button" class="btn-secondary-sm ms-auto" data-bs-dismiss="modal">Cancel</button>
             <button type="button" class="btn-primary-sm" :disabled="!text || isSaving || !!editingError" @click="save">{{ isSaving ? 'Saving…' : 'Save' }}</button>
@@ -129,7 +128,7 @@
 </template>
 
 <script>
-import ItemMapper from '../component/ItemMapper.vue';
+import BlockTodoPicker from './BlockTodoPicker.vue';
 import BlockTypePicker from './BlockTypePicker.vue';
 import { todoTypeOptions } from '../todo/todoTypeOptions';
 import { ITEMTYPES, REPETITION } from '../../../../model/constants';
@@ -154,7 +153,7 @@ const DEFAULT_TIME_ESTIMATE_MINUTES = 15;
  * its recommended times (the routine's block repeats) and average times */
 export default {
     name: 'BlockRoutineForm',
-    components: { ItemMapper, BlockTypePicker },
+    components: { BlockTodoPicker, BlockTypePicker },
     props: {
         id: Number
     },
@@ -176,7 +175,7 @@ export default {
             removedTimeIDs: [],
             nextTimeKey: -1,
             isPickerOpen: false,
-            isMappingTodos: false,
+            isTodoPickerOpen: false,
             isSaving: false,
             // A copy of the recommended time being edited: { key, isNew, dayIndecies, startTime, endTime }
             editing: null,
@@ -336,11 +335,9 @@ export default {
                 this.isSaving = false;
             }
         },
-        selectTodos(addedIDs, removedIDs) {
-            let ids = this.draftTodoIDs.filter(id => !removedIDs.includes(id));
-            addedIDs.forEach(id => { if (!ids.includes(id)) ids.push(id); });
-            this.draftTodoIDs = ids;
-            this.isMappingTodos = false;
+        toggleTodo(id) {
+            if (this.draftTodoIDs.includes(id)) this.draftTodoIDs = this.draftTodoIDs.filter(x => x != id);
+            else this.draftTodoIDs = [...this.draftTodoIDs, id];
         },
         removeTodo(todoID) {
             this.draftTodoIDs = this.draftTodoIDs.filter(id => id != todoID);

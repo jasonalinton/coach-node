@@ -1,0 +1,136 @@
+/* Shared by the block routine form's type and todo pickers */
+.block-picker {
+    width: 324px;
+    background: white;
+    border: 1px solid #dee2e6;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    overflow: hidden;
+    z-index: 20;
+}
+
+.search {
+    padding: 8px 12px;
+    border-bottom: 1px solid #dee2e6;
+    gap: 8px;
+}
+
+.search input {
+    flex-grow: 1;
+    border: none;
+    outline: none;
+    font-size: 13px;
+}
+
+.esc, .key {
+    font-size: 10px;
+    font-weight: 500;
+    color: #adb5bd;
+}
+
+.list {
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 4px 6px 6px;
+}
+
+.group-head {
+    padding: 8px 10px 4px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #6c757d;
+    text-transform: uppercase;
+    text-align: start;
+}
+
+.option, .create-row {
+    width: 100%;
+    gap: 8px;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    font-size: 13px;
+    color: #212529;
+}
+
+.option:hover {
+    background-color: #f8f9fa;
+}
+
+.create-row {
+    background-color: #edf2ff;
+    color: #3b5bdb;
+    font-weight: 500;
+}
+
+.create-row .key {
+    color: #3b5bdb;
+}
+
+.plus {
+    width: 14px;
+    height: 14px;
+    line-height: 14px;
+    border-radius: 3px;
+    background-color: #3b5bdb;
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.checkbox {
+    width: 14px;
+    height: 14px;
+    line-height: 13px;
+    border-radius: 3px;
+    border: 1px solid #adb5bd;
+    font-size: 9px;
+    font-weight: 700;
+    color: white;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.checkbox.checked {
+    background-color: #3b5bdb;
+    border-color: #3b5bdb;
+}
+
+.name.checked {
+    font-weight: 500;
+}
+
+.meta {
+    font-size: 11px;
+    color: #6c757d;
+}
+
+.note {
+    padding: 6px 10px 8px;
+    font-size: 11px;
+    color: #6c757d;
+    text-align: start;
+}
+
+.footer {
+    padding: 8px 8px 8px 12px;
+    background-color: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+}
+
+.selected-count {
+    font-size: 12px;
+    color: #6c757d;
+}
+
+.done {
+    padding: 4px 12px;
+    border: none;
+    border-radius: 6px;
+    background-color: #3b5bdb;
+    color: white;
+    font-size: 12px;
+    font-weight: 600;
+}

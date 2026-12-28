@@ -191,6 +191,7 @@
 
 <script>
 import DyTaskItem from '../dynamic-planner/DyTaskItem.vue';
+import { getTodosInOrder } from '../dynamic-planner/todosInOrder';
 import { EVENTTYPE, ITEMTYPES } from '../../../../model/constants';
 import { startOfDay, endOfDay, toShortWeekdayString, toShortTimeString } from '../../../../../utility/timeUtility';
 import { sortAsc } from '../../../../../utility';
@@ -216,6 +217,9 @@ export default {
             plannerStore: undefined,
             iterationStore: undefined,
             appStore: undefined,
+            goalStore: undefined,
+            // The priority goals' todo order, which ranks the suggestions: { todoIDs, labels }
+            priority: { todoIDs: [], labels: {} },
             isPlanning: false,
             // Set by Start now so the planned view shows even before anything is added
             hasStarted: false,
@@ -236,7 +240,9 @@ export default {
         this.plannerStore = (await import(`@/store/plannerStore`)).usePlannerStore();
         this.iterationStore = (await import(`@/store/iterationStore`)).useIterationStore();
         this.appStore = (await import(`@/store/appStore`)).useAppStore();
+        this.goalStore = (await import(`@/store/goalStore`)).useGoalStore();
         this.loadDay();
+        this.loadPriority();
     },
     computed: {
         /* Blocks that aren't saved yet carry their repeat (the calendar's use the repeat's ID as theirs, so the ID alone
@@ -385,16 +391,20 @@ export default {
                     let repeat = ownRepeat(todo);
                     let type = this.todoTypes.find(type => type.id == todo.typeID);
                     let source = iteration ? 'Already planned that day' : (repeat ? 'From a repeat' : 'New task');
+                    let label = this.priority.labels[todo.id];
+                    let rank = this.priority.todoIDs.indexOf(todo.id);
                     return {
                         todo, iteration, repeat,
                         isPhantom: !iteration,
                         minutes: todo.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES,
-                        meta: `${type.text} · ${source}`,
+                        meta: [label ? priorityText(label) : undefined, type.text, source].filter(x => x).join(' · '),
+                        rank: rank < 0 ? Infinity : rank,
                         typeIndex: typeIDs.indexOf(todo.typeID),
                     };
                 })
                 .filter(candidate => candidate)
-                .sort((a, b) => a.typeIndex - b.typeIndex || a.todo.text.localeCompare(b.todo.text));
+                // Priority goals' todos first, in their order; then the rest by type and name
+                .sort((a, b) => (a.rank - b.rank) || a.typeIndex - b.typeIndex || a.todo.text.localeCompare(b.todo.text));
         },
         /* Planning */
         draftBlockMinutes() {
@@ -421,7 +431,7 @@ export default {
         },
         shownCandidates() {
             if (this.listMode == 'suggested') {
-                // Ones that fit the time left, in type order
+                // Ones that fit the time left, in priority order
                 return this.draftCandidates.filter(candidate => candidate.minutes <= this.draftOpenMinutes).slice(0, 8);
             }
             let search = this.search.toLowerCase();
@@ -443,7 +453,7 @@ export default {
         },
     },
     methods: {
-        formatMinutes, loadDay, saveEvent, beginPlanning, cancelPlanning, addCandidate, chooseCandidate, removeDraftItem,
+        formatMinutes, loadDay, loadPriority, saveEvent, beginPlanning, cancelPlanning, addCandidate, chooseCandidate, removeDraftItem,
         draftItemMeta, moveText, savePlan, planTask, startNow, quickAdd, unmapTask,
     },
     watch: {
@@ -493,6 +503,16 @@ function formatMinutes(minutes) {
     return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
+/* The priority goals' todo order, as the dynamic planner's Replan uses it */
+async function loadPriority() {
+    this.priority = await getTodosInOrder(this.goalStore);
+}
+
+/* "Primary · Charisma University" */
+function priorityText(label) {
+    return label.goal ? `${label.priority} · ${label.goal}` : `${label.priority} goal`;
+}
+
 /* The day's iterations, so candidates and the routine's todos can find theirs */
 function loadDay() {
     if (!this.iterationStore || !this.day) return;
@@ -515,7 +535,10 @@ async function saveEvent(times) {
 }
 
 /* Opens planning with the block's time and its planned tasks. dynamic: also fills the open time from the suggestions */
-function beginPlanning(dynamic) {
+async function beginPlanning(dynamic) {
+    // The priority lanes may have changed since the panel opened
+    if (dynamic) await this.loadPriority();
+    else this.loadPriority();
     this.draft = {
         startTime: toTimeInput(this.startAt),
         endTime: toTimeInput(this.endAt),
