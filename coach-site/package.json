@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host",
     "dev:prod": "vite --mode prodapi --port 5190 --strictPort",
     "build": "vite build",
     "serve": "vite preview",

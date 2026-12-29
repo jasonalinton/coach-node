@@ -1,7 +1,9 @@
-// export const URL = "http://192.168.1.129:7104"; // Home network
-// export const URL = "http://172.20.10.11:7104"; // Hotspot
-// export const URL = "http://localhost:7104" // HTTP/1.1 only - requests queue behind Chrome's 6-connection limit
-const DEV_URL = "https://localhost:7105"
+// http://localhost:7104 is HTTP/1.1 only - requests queue behind Chrome's 6-connection limit, so desktop uses HTTPS on 7105
+const host = window.location.hostname
+const isLocalhost = host === "localhost" || host === "127.0.0.1"
+/* Opened from another device on the LAN (e.g. a phone at http://<mac-ip>:5173): reach the API on the
+ * same host over plain HTTP 7104, since the localhost dev cert isn't valid there */
+const DEV_URL = isLocalhost ? "https://localhost:7105" : `http://${host}:7104`
 const PROD_URL = "https://coach-eea3hnh7fje3gxhw.canadacentral-01.azurewebsites.net"
 // `vite build` uses PROD_URL, `vite` (dev) uses DEV_URL. Set VITE_API_URL to override either.
 export const URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? PROD_URL : DEV_URL)
