@@ -68,6 +68,8 @@
                 <DashNutrition v-else-if="section.key == 'nutrition'" />
                 <DashInventory v-else-if="section.key == 'inventory'" />
                 <DashExercise v-else-if="section.key == 'exercise'" />
+                <DashSleep v-else-if="section.key == 'sleep'" />
+                <DashBriefing v-else-if="section.key == 'briefing'" />
                 <div v-else class="section-body"></div>
             </template>
         </div>
@@ -78,6 +80,9 @@
 import DashRoutines from './DashRoutines.vue';
 import DashNutrition, { dayMeals } from './DashNutrition.vue';
 import DashInventory, { inventorySummary } from './DashInventory.vue';
+import DashSleep from './DashSleep.vue';
+import DashBriefing, { briefingSummary } from './DashBriefing.vue';
+import { sleepSummary } from './dashSleep';
 import DashExercise, { dayWorkouts, focusWorkout, exerciseSummary, openWorkoutPanel } from './DashExercise.vue';
 import { getDayBlocks, getDayRoutines, fetchDayBlocks } from '../dynamic-planner/dayBlocks';
 import { isTaskComplete } from '../dynamic-planner/taskCompletion';
@@ -88,7 +93,7 @@ import { startOfDay, endOfDay, sunday, isSameDate } from '../../../../../utility
    and verification isn't saved anywhere yet */
 export default {
     name: 'DashboardV3',
-    components: { DashRoutines, DashNutrition, DashInventory, DashExercise },
+    components: { DashRoutines, DashNutrition, DashInventory, DashExercise, DashSleep, DashBriefing },
     data: function () {
         return {
             plannerStore: undefined,
@@ -101,9 +106,9 @@ export default {
             workoutStore: undefined,
             appStore: undefined,
             sections: [
-                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '7h 12m · 2 of 4 checks', verified: true, action: '+ Log' },
+                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '', verified: true, action: '+ Log' },
                 { key: 'routines', title: 'Routines', short: 'Routine', verified: true },
-                { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '4 of 6 on target', verified: true },
+                { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '', verified: true },
                 { key: 'inventory', title: 'Inventory Log', short: 'Inv.', verified: false, action: '+ Log' },
                 { key: 'nutrition', title: 'Nutrition', short: 'Food', verified: false, action: '+ Log' },
                 { key: 'exercise', title: 'Exercise', short: 'Gym', verified: false, action: 'Open' },
@@ -126,6 +131,7 @@ export default {
         this.appStore = (await import('@/store/appStore')).useAppStore();
         fetchDayBlocks(this.stores, this.selectedDate);
         this.fetchWorkouts();
+        this.fetchSleep();
     },
     computed: {
         stores() {
@@ -166,6 +172,8 @@ export default {
         },
         subtitle(section) {
             if (section.key == 'nutrition') return this.nutritionSubtitle();
+            if (section.key == 'briefing') return briefingSummary({ iterationStore: this.iterationStore, todoStore: this.todoStore }, this.selectedDate);
+            if (section.key == 'sleep') return this.physicalStore ? sleepSummary(this.physicalStore, this.selectedDate) : '';
             if (section.key == 'exercise') return this.workoutStore ? exerciseSummary(dayWorkouts(this.workoutStore, this.selectedDate)) : '';
             if (section.key == 'inventory') return this.metricStore ? (inventorySummary(this.metricStore, this.selectedDate) || 'Nothing logged yet') : '';
             if (section.key != 'routines') return section.subtitle;
@@ -184,6 +192,12 @@ export default {
             let calories = `${Math.round(totals ? totals.calories : 0).toLocaleString()} kcal`;
             return meals.length ? `${calories} · ${meals.filter(m => m.wasConsumed).length} of ${meals.length} meals` : calories;
         },
+        // The night that ended on the selected day, for the Sleep subtitle (DashSleep loads its span)
+        fetchSleep() {
+            if (!this.physicalStore) return;
+            this.physicalStore.loadSleepRequirement();
+            this.physicalStore.ensureSleepSessionsFrom(this.selectedDate);
+        },
         fetchWorkouts() {
             if (this.workoutStore) this.workoutStore.ensureWorkoutsInRange(startOfDay(this.selectedDate), endOfDay(this.selectedDate));
         },
@@ -201,6 +215,7 @@ export default {
         selectedDate() {
             fetchDayBlocks(this.stores, this.selectedDate);
             this.fetchWorkouts();
+            this.fetchSleep();
         }
     },
 }

@@ -13,7 +13,7 @@
         <span v-else class="empty">No meals logged</span>
 
         <!-- Span: the span sets the bar size, so a chart never has more than 30 bars -->
-        <div class="span-row d-flex flex-row align-items-center">
+        <div class="span-row d-flex flex-row flex-wrap align-items-center">
             <DashSegmented :options="spans" :modelValue="span" @update:modelValue="selectSpan" />
             <span class="bar-unit ms-auto">by {{ spanConfig.unit }}</span>
         </div>

@@ -339,3 +339,10 @@ export let AILMENT = {
 export let NUTRITION_GOAL = {
     CALORIES_PER_DAY: 2000,
 };
+
+/* The daily-repeat todos the dashboard's Briefing section checks: a day is briefed (debriefed) once that day's
+ * iteration of the todo is completed */
+export let BRIEFING_TODO = {
+    BRIEFING: 1556,
+    DEBRIEFING: 1603,
+};

@@ -1,16 +1,9 @@
 <template>
     <div class="dash-inventory d-flex flex-column">
-        <div class="toggles d-flex flex-column">
-            <DashSegmented class="align-self-start" :options="spans" :modelValue="span" @update:modelValue="selectSpan" />
-            <div class="d-flex flex-row align-items-center">
-                <!-- Key for the candles -->
-                <div v-if="mode == 'hl'" class="legend d-flex flex-row align-items-center">
-                    <span class="key filled"></span><span>ended up</span>
-                    <span class="key hollow"></span><span>ended down</span>
-                    <span class="key wick"></span><span>low–high</span>
-                </div>
-                <DashSegmented class="ms-auto" :options="modes" :modelValue="mode" @update:modelValue="selectMode" />
-            </div>
+        <!-- One row; the mode toggle wraps under the span when they don't fit -->
+        <div class="toggles d-flex flex-row flex-wrap align-items-center">
+            <DashSegmented :options="spans" :modelValue="span" @update:modelValue="selectSpan" />
+            <DashSegmented class="ms-auto" :options="modes" :modelValue="mode" @update:modelValue="selectMode" />
         </div>
 
         <div v-for="row in rows" :key="row.id" class="item d-flex flex-column">
@@ -198,38 +191,7 @@ function mean(values) {
 }
 
 .toggles {
-    gap: 8px;
-}
-
-.legend {
-    gap: 4px;
-    font-size: 10px;
-    color: var(--dash-muted);
-}
-
-.key {
-    display: inline-block;
-    width: 6px;
-    height: 10px;
-    border-radius: 1.5px;
-}
-
-.key:not(:first-child) {
-    margin-left: 6px;
-}
-
-.key.filled {
-    background-color: var(--dash-muted);
-}
-
-.key.hollow {
-    border: 1.2px solid var(--dash-muted);
-}
-
-.key.wick {
-    width: 1.5px;
-    border-radius: 0;
-    background-color: var(--dash-muted);
+    gap: 6px 8px;
 }
 
 .item {
