@@ -50,7 +50,8 @@
                     <span class="section-title">{{ section.title }}</span>
                     <span class="section-subtitle">{{ subtitle(section) }}</span>
                 </div>
-                <button v-if="expanded[section.key] && section.canLog" class="log-btn" type="button" @click.stop>+ Log</button>
+                <button v-if="expanded[section.key] && section.action" class="log-btn" type="button"
+                        @click.stop="onAction(section)">{{ section.action }}</button>
                 <button class="verify-chip d-flex flex-row align-items-center" type="button"
                         :class="{ verified: section.verified }"
                         @click.stop="section.verified = !section.verified">
@@ -66,6 +67,7 @@
                 <DashRoutines v-if="section.key == 'routines'" :routines="dayRoutines" />
                 <DashNutrition v-else-if="section.key == 'nutrition'" />
                 <DashInventory v-else-if="section.key == 'inventory'" />
+                <DashExercise v-else-if="section.key == 'exercise'" />
                 <div v-else class="section-body"></div>
             </template>
         </div>
@@ -76,16 +78,17 @@
 import DashRoutines from './DashRoutines.vue';
 import DashNutrition, { dayMeals } from './DashNutrition.vue';
 import DashInventory, { inventorySummary } from './DashInventory.vue';
+import DashExercise, { dayWorkouts, focusWorkout, exerciseSummary, openWorkoutPanel } from './DashExercise.vue';
 import { getDayBlocks, getDayRoutines, fetchDayBlocks } from '../dynamic-planner/dayBlocks';
 import { isTaskComplete } from '../dynamic-planner/taskCompletion';
-import { startOfDay, sunday, isSameDate } from '../../../../../utility/timeUtility';
+import { startOfDay, endOfDay, sunday, isSameDate } from '../../../../../utility/timeUtility';
 
 /* Dashboard v3 (Figma: Design Elements board, "Dashboard v3 (collapsed)").
    The date, week and Routines section use real data (the planner's selected date); the rest is still mock data,
    and verification isn't saved anywhere yet */
 export default {
     name: 'DashboardV3',
-    components: { DashRoutines, DashNutrition, DashInventory },
+    components: { DashRoutines, DashNutrition, DashInventory, DashExercise },
     data: function () {
         return {
             plannerStore: undefined,
@@ -95,14 +98,16 @@ export default {
             iterationStore: undefined,
             physicalStore: undefined,
             metricStore: undefined,
+            workoutStore: undefined,
+            appStore: undefined,
             sections: [
-                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '7h 12m · 2 of 4 checks', verified: true, canLog: true },
+                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '7h 12m · 2 of 4 checks', verified: true, action: '+ Log' },
                 { key: 'routines', title: 'Routines', short: 'Routine', verified: true },
                 { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '4 of 6 on target', verified: true },
-                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', verified: false, canLog: true },
-                { key: 'nutrition', title: 'Nutrition', short: 'Food', verified: false, canLog: true },
-                { key: 'exercise', title: 'Exercise', short: 'Gym', subtitle: 'Push Day · in progress', verified: false, canLog: true },
-                { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', verified: false, canLog: true },
+                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', verified: false, action: '+ Log' },
+                { key: 'nutrition', title: 'Nutrition', short: 'Food', verified: false, action: '+ Log' },
+                { key: 'exercise', title: 'Exercise', short: 'Gym', verified: false, action: 'Open' },
+                { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', verified: false, action: '+ Log' },
             ],
             expanded: {}
         }
@@ -117,7 +122,10 @@ export default {
         this.metricStore = (await import('@/store/metricStore')).useMetricStore();
         // Log items (with their entries) only load when something asks for them: the Inventory Log section
         if (this.metricStore.logItems.length == 0) this.metricStore.initializeLogItems();
+        this.workoutStore = (await import('@/store/workoutStore')).useWorkoutStore();
+        this.appStore = (await import('@/store/appStore')).useAppStore();
         fetchDayBlocks(this.stores, this.selectedDate);
+        this.fetchWorkouts();
     },
     computed: {
         stores() {
@@ -158,6 +166,7 @@ export default {
         },
         subtitle(section) {
             if (section.key == 'nutrition') return this.nutritionSubtitle();
+            if (section.key == 'exercise') return this.workoutStore ? exerciseSummary(dayWorkouts(this.workoutStore, this.selectedDate)) : '';
             if (section.key == 'inventory') return this.metricStore ? (inventorySummary(this.metricStore, this.selectedDate) || 'Nothing logged yet') : '';
             if (section.key != 'routines') return section.subtitle;
             let routines = this.dayRoutines;
@@ -175,6 +184,15 @@ export default {
             let calories = `${Math.round(totals ? totals.calories : 0).toLocaleString()} kcal`;
             return meals.length ? `${calories} · ${meals.filter(m => m.wasConsumed).length} of ${meals.length} meals` : calories;
         },
+        fetchWorkouts() {
+            if (this.workoutStore) this.workoutStore.ensureWorkoutsInRange(startOfDay(this.selectedDate), endOfDay(this.selectedDate));
+        },
+        // The header button of an expanded section. Only Exercise's (Open) does something so far
+        onAction(section) {
+            if (section.key == 'exercise' && this.appStore) {
+                openWorkoutPanel(this.appStore, focusWorkout(dayWorkouts(this.workoutStore, this.selectedDate)));
+            }
+        },
         toggleExpanded(section) {
             this.expanded[section.key] = !this.expanded[section.key];
         }
@@ -182,6 +200,7 @@ export default {
     watch: {
         selectedDate() {
             fetchDayBlocks(this.stores, this.selectedDate);
+            this.fetchWorkouts();
         }
     },
 }
