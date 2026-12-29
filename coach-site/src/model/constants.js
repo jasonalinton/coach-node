@@ -346,3 +346,30 @@ export let BRIEFING_TODO = {
     BRIEFING: 1556,
     DEBRIEFING: 1603,
 };
+
+/* Type rows for verification (Add Verification Table.sql gives them these fixed ids in every database).
+ * A Verification or VerificationRequirement row's idCategory */
+export let VERIFICATION_CATEGORY = {
+    VERIFICATION_CATEGORY: 258,
+    SLEEP: 260,
+    ROUTINES: 261,
+    BRIEFING: 262,
+    INVENTORY: 263,
+    NUTRITION: 264,
+    EXERCISE: 265,
+    DOPAMINE: 266,
+    DAY: 267,
+};
+
+/* A required item with no iteration: a meal, or an inventory time of day. A row's idSlot */
+export let VERIFICATION_SLOT = {
+    VERIFICATION_SLOT: 259,
+    BREAKFAST: 275,
+    LUNCH: 276,
+    DINNER: 277,
+    SNACK: 278,
+    MORNING: 279,
+    MIDDAY: 280,
+    EVENING: 281,
+    NIGHT: 282,
+};

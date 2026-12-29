@@ -1,14 +1,18 @@
 <template>
     <div class="dash-nutrition d-flex flex-column">
-        <!-- Meals logged on the day -->
-        <div v-if="meals.length > 0" class="meals d-flex flex-row">
-            <div v-for="meal in meals" :key="meal.id" class="meal d-flex flex-column">
-                <span class="status" :class="{ verified: meal.wasConsumed }">
-                    <svg v-if="meal.wasConsumed" viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.8" /></svg>
+        <!-- The required meals (Verification settings), then any other meal logged on the day. Tapping a tile
+             verifies it: what's logged for that meal is right, even when nothing is -->
+        <div v-if="tiles.length > 0" class="meals d-flex flex-row flex-wrap">
+            <button v-for="tile in tiles" :key="tile.key" class="meal d-flex flex-column" type="button"
+                    :class="{ verified: tile.verified }" :aria-pressed="tile.verified"
+                    :aria-label="`${tile.name}, ${tile.time}: ${tile.verified ? 'verified' : 'not verified'}`"
+                    @click="toggleTile(tile)">
+                <span class="status" :class="{ verified: tile.verified }">
+                    <svg v-if="tile.verified" viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.8" /></svg>
                 </span>
-                <span class="meal-name">{{ meal.name }}</span>
-                <span class="meal-time">{{ mealTime(meal) }}</span>
-            </div>
+                <span class="meal-name">{{ tile.name }}</span>
+                <span class="meal-time">{{ tile.time }}</span>
+            </button>
         </div>
         <span v-else class="empty">No meals logged</span>
 
@@ -34,7 +38,8 @@
 import DashNutrientChart from './DashNutrientChart.vue';
 import DashSegmented from './DashSegmented.vue';
 import { SPANS, getSpan, spanRanges, spanTick, spanTitle } from './dashSpans';
-import { NUTRITION_GOAL } from '../../../../model/constants';
+import { NUTRITION_GOAL, VERIFICATION_CATEGORY } from '../../../../model/constants';
+import { MEAL_SLOTS, slotKey, CARD_KEY, cardOptions } from './dashVerification';
 import { startOfDay, endOfDay, addDay, toShortTimeString } from '../../../../../utility/timeUtility';
 
 const METRICS = [
@@ -44,6 +49,43 @@ const METRICS = [
 ];
 
 /* The day's meals already loaded in physicalStore, in time order */
+/* The Nutrition section's meal tiles for a day: one per required meal slot (in force that day), with the meal logged
+ * for it, matched by name, then a tile per other meal logged. A slot tile is verified by its Verification row; another
+ * meal by its iteration's isVerified. required: whether the tile has to be verified before the section can be */
+export function mealTiles({ physicalStore, plannerStore }, date) {
+    let meals = dayMeals(physicalStore, date);
+    let requirements = plannerStore ? plannerStore.verificationRequirementsOn(date) : [];
+    let slots = MEAL_SLOTS
+        .map(slot => ({ ...slot, requirement: requirements.find(r => r.idCategory == VERIFICATION_CATEGORY.NUTRITION && r.itemKey == slotKey(slot.id)) }))
+        .filter(slot => slot.requirement)
+        .sort((a, b) => (a.requirement.position ?? 0) - (b.requirement.position ?? 0));
+    let used = new Set();
+    let tiles = slots.map(slot => {
+        let meal = meals.find(m => !used.has(m.id) && (m.name || '').trim().toLowerCase() == slot.text.toLowerCase());
+        if (meal) used.add(meal.id);
+        return {
+            key: slotKey(slot.id), idSlot: slot.id, name: slot.text, meal, required: true,
+            time: meal ? mealTimeText(meal) : 'Not logged',
+            verified: plannerStore ? plannerStore.isVerified(date, VERIFICATION_CATEGORY.NUTRITION, slotKey(slot.id)) : false,
+        };
+    });
+    let extraMeals = cardOptions(requirements, VERIFICATION_CATEGORY.NUTRITION).extraMeals;
+    meals.filter(m => !used.has(m.id)).forEach(meal => tiles.push({
+        key: `meal:${meal.id}`, name: meal.name || 'Meal', meal, required: !!extraMeals && !!meal.iteration,
+        time: mealTimeText(meal), verified: !!(meal.iteration && meal.iteration.isVerified),
+    }));
+    return tiles;
+}
+
+/* Whether every tile that has to be is verified, so the Nutrition section can be */
+export function mealsVerified(stores, date) {
+    return mealTiles(stores, date).every(tile => !tile.required || tile.verified);
+}
+
+function mealTimeText(meal) {
+    return meal.dateTime ? toShortTimeString(meal.dateTime) : '';
+}
+
 export function dayMeals(physicalStore, date) {
     if (!physicalStore) return [];
     return physicalStore.getMealsInRange(startOfDay(date), endOfDay(date), false)
@@ -63,6 +105,7 @@ export default {
         return {
             plannerStore: undefined,
             physicalStore: undefined,
+            iterationStore: undefined,
             span: localStorage.getItem(SPAN_STORAGE_KEY) || 'week',
             spans: SPANS,
         }
@@ -70,6 +113,8 @@ export default {
     created: async function() {
         this.plannerStore = (await import('@/store/plannerStore')).usePlannerStore();
         this.physicalStore = (await import('@/store/physicalStore')).usePhysicalStore();
+        this.iterationStore = (await import('@/store/iterationStore')).useIterationStore();
+        this.plannerStore.loadVerificationRequirements();
         this.fetchMeals();
     },
     computed: {
@@ -105,6 +150,9 @@ export default {
         },
         meals() {
             return dayMeals(this.physicalStore, this.selectedDate);
+        },
+        tiles() {
+            return mealTiles({ physicalStore: this.physicalStore, plannerStore: this.plannerStore }, this.selectedDate);
         },
         // [{ start, end, days }] oldest first, for the span ending on the selected day; offset goes back whole spans
         ranges() {
@@ -186,8 +234,25 @@ export default {
             }
             return text;
         },
-        mealTime(meal) {
-            return meal.dateTime ? toShortTimeString(meal.dateTime) : '';
+        // Verifies or un-verifies a meal tile. Un-verifying one also un-verifies the section, and reopens the day
+        async toggleTile(tile) {
+            let date = this.selectedDate;
+            let isVerified = !tile.verified;
+            if (!isVerified) {
+                let { NUTRITION, DAY } = VERIFICATION_CATEGORY;
+                if (this.plannerStore.isVerified(date, DAY)) this.plannerStore.setVerified(date, DAY, CARD_KEY, false);
+                if (this.plannerStore.isVerified(date, NUTRITION)) this.plannerStore.setVerified(date, NUTRITION, CARD_KEY, false);
+            }
+            if (tile.idSlot) {
+                this.plannerStore.setVerified(date, VERIFICATION_CATEGORY.NUTRITION, tile.key, isVerified, { idSlot: tile.idSlot });
+                return;
+            }
+            // Another meal: its iteration
+            let iteration = tile.meal && tile.meal.iteration;
+            if (!iteration || !this.iterationStore) return;
+            iteration.isVerified = isVerified;
+            let saved = await this.iterationStore.toggleVerification(iteration.id, isVerified);
+            if (!saved) iteration.isVerified = !isVerified;
         },
         formatNumber(value) {
             return Math.round(value || 0).toLocaleString();
@@ -217,12 +282,16 @@ export default {
 }
 
 .meal {
-    flex: 1 1 0;
+    flex: 1 1 70px;
     min-width: 0;
     gap: 4px;
     padding: 10px;
+    border: none;
     border-radius: 10px;
     background-color: #F5F6F8;
+    text-align: start;
+    font: inherit;
+    color: inherit;
 }
 
 .meal-name {

@@ -2,17 +2,27 @@
     <div class="dashboard-v3 d-flex flex-column">
         <!-- The Sleep section's Import button opens this -->
         <input ref="sleepFile" type="file" accept=".csv,text/csv" class="d-none" @change="importSleep">
+        <!-- The gear opens the Verification settings in place of the dashboard -->
+        <DashVerificationSettings v-if="showSettings" @close="showSettings = false" />
+        <template v-else>
         <!-- Title row -->
         <div class="title-row d-flex flex-row justify-content-between align-items-end">
             <div class="titles d-flex flex-column">
                 <span class="date">{{ dateLabel }}</span>
                 <span class="title">Dashboard</span>
             </div>
-            <div class="day-score d-flex flex-row align-items-center">
-                <span class="status" :class="{ verified: verifiedCount > 0 }">
-                    <svg v-if="verifiedCount > 0" viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.8" /></svg>
-                </span>
-                <span class="score-text">{{ verifiedCount }} / {{ sections.length }} logged</span>
+            <div class="d-flex flex-row align-items-center" style="gap: 8px;">
+                <!-- The day: sections verified, then Close day once they all are -->
+                <button class="day-score d-flex flex-row align-items-center" type="button"
+                        :class="{ closable: canCloseDay, closed: isDayClosed }" @click="onDayScore">
+                    <span class="status" :class="{ verified: isDayClosed || (requiredSections.length > 0 && verifiedCount > 0) }">
+                        <svg v-if="isDayClosed || (requiredSections.length > 0 && verifiedCount > 0)" viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.8" /></svg>
+                    </span>
+                    <span class="score-text">{{ dayScoreText }}</span>
+                </button>
+                <button class="settings-btn" type="button" aria-label="Verification settings" @click="showSettings = true">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></svg>
+                </button>
             </div>
         </div>
 
@@ -24,8 +34,8 @@
                  @click="selectDate(day.date)">
                 <span class="day-name">{{ day.name }}</span>
                 <span class="day-number">{{ day.number }}</span>
-                <!-- Logged days aren't known yet: the dot only marks the selected day -->
-                <span class="day-dot" :class="{ hidden: !day.isSelected }"></span>
+                <!-- Marks a closed day -->
+                <span class="day-dot" :class="{ hidden: !day.isClosed }"></span>
             </div>
         </div>
 
@@ -33,20 +43,21 @@
         <div class="daily-log card-surface d-flex flex-column">
             <div class="d-flex flex-row justify-content-between align-items-baseline">
                 <span class="log-title">Today's log</span>
-                <span class="log-count">{{ verifiedCount }} of {{ sections.length }} sections verified</span>
+                <span class="log-count">{{ requiredSections.length ? `${verifiedCount} of ${requiredSections.length} sections verified` : 'No sections required' }}</span>
             </div>
             <div class="segments d-flex flex-row">
-                <div v-for="section in sections" :key="section.key" class="segment d-flex flex-column">
-                    <span class="bar" :class="{ verified: section.verified }"></span>
-                    <span class="segment-label" :class="{ verified: section.verified }">{{ section.short }}</span>
+                <div v-for="section in visibleSections" :key="section.key" class="segment d-flex flex-column"
+                     :class="{ optional: !isRequired(section) }" :title="isRequired(section) ? '' : 'Not required today'">
+                    <span class="bar" :class="{ verified: isSectionVerified(section) }"></span>
+                    <span class="segment-label" :class="{ verified: isSectionVerified(section) }">{{ section.short }}</span>
                 </div>
             </div>
         </div>
 
         <!-- Section cards -->
-        <div v-for="section in sections" :key="section.key"
+        <div v-for="section in visibleSections" :key="section.key"
              class="section card-surface d-flex flex-column"
-             :class="{ verified: section.verified, expanded: expanded[section.key] }">
+             :class="{ verified: isSectionVerified(section), expanded: expanded[section.key] }">
             <div class="section-head d-flex flex-row align-items-center" @click="toggleExpanded(section)">
                 <div class="names d-flex flex-column flex-grow-1">
                     <span class="section-title">{{ section.title }}</span>
@@ -56,12 +67,14 @@
                         :disabled="section.key == 'sleep' && sleepImport.state == 'busy'"
                         :title="section.key == 'sleep' ? sleepImport.message : undefined"
                         @click.stop="onAction(section)">{{ actionText(section) }}</button>
-                <button class="verify-chip d-flex flex-row align-items-center" type="button"
-                        :class="{ verified: section.verified }"
-                        @click.stop="section.verified = !section.verified">
-                    <span>{{ section.verified ? 'Verified' : 'Verify' }}</span>
-                    <span class="status" :class="{ verified: section.verified }">
-                        <svg v-if="section.verified" viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.8" /></svg>
+                <button v-if="section.idCategory" class="verify-chip d-flex flex-row align-items-center" type="button"
+                        :class="{ verified: isSectionVerified(section) }"
+                        :disabled="!isSectionVerified(section) && !canVerify(section)"
+                        :title="!isSectionVerified(section) && !canVerify(section) ? 'Verify each meal first' : undefined"
+                        @click.stop="toggleVerified(section)">
+                    <span>{{ isSectionVerified(section) ? 'Verified' : 'Verify' }}</span>
+                    <span class="status" :class="{ verified: isSectionVerified(section) }">
+                        <svg v-if="isSectionVerified(section)" viewBox="0 0 16 16"><path d="M4.5 8.2l2.3 2.3 4.7-4.8" /></svg>
                     </span>
                 </button>
                 <svg v-if="!expanded[section.key]" class="chevron" viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
@@ -77,14 +90,18 @@
                 <div v-else class="section-body"></div>
             </template>
         </div>
+        </template>
     </div>
 </template>
 
 <script>
 import DashRoutines from './DashRoutines.vue';
-import DashNutrition, { dayMeals } from './DashNutrition.vue';
+import DashNutrition, { dayMeals, mealsVerified } from './DashNutrition.vue';
 import DashInventory, { inventorySummary } from './DashInventory.vue';
 import DashSleep from './DashSleep.vue';
+import DashVerificationSettings from './DashVerificationSettings.vue';
+import { SECTION_CATEGORY, CARD_KEY } from './dashVerification';
+import { VERIFICATION_CATEGORY } from '../../../../model/constants';
 import DashBriefing, { briefingSummary } from './DashBriefing.vue';
 import { sleepSummary } from './dashSleep';
 import DashExercise, { dayWorkouts, focusWorkout, exerciseSummary, openWorkoutPanel } from './DashExercise.vue';
@@ -93,11 +110,11 @@ import { isTaskComplete } from '../dynamic-planner/taskCompletion';
 import { startOfDay, endOfDay, sunday, isSameDate } from '../../../../../utility/timeUtility';
 
 /* Dashboard v3 (Figma: Design Elements board, "Dashboard v3 (collapsed)").
-   The date, week and Routines section use real data (the planner's selected date); the rest is still mock data,
-   and verification isn't saved anywhere yet */
+   The date, week and sections use real data (the planner's selected date). Verification is saved per day
+   (plannerStore): a section's Verify chip, and Close day once every section the settings require is verified */
 export default {
     name: 'DashboardV3',
-    components: { DashRoutines, DashNutrition, DashInventory, DashExercise, DashSleep, DashBriefing },
+    components: { DashRoutines, DashNutrition, DashInventory, DashExercise, DashSleep, DashBriefing, DashVerificationSettings },
     data: function () {
         return {
             plannerStore: undefined,
@@ -111,15 +128,18 @@ export default {
             metricStore: undefined,
             workoutStore: undefined,
             appStore: undefined,
+            showSettings: false,
+            // idCategory: the section's verification category. Goals isn't verified; Dopamine only shows when required
             sections: [
-                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '', verified: true, action: 'Import' },
-                { key: 'routines', title: 'Routines', short: 'Routine', verified: true },
-                { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '', verified: true },
-                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', verified: false, action: '+ Log' },
-                { key: 'nutrition', title: 'Nutrition', short: 'Food', verified: false, action: '+ Log' },
-                { key: 'exercise', title: 'Exercise', short: 'Gym', verified: false, action: 'Open' },
-                { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', verified: false, action: '+ Log' },
-            ],
+                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '', action: 'Import' },
+                { key: 'routines', title: 'Routines', short: 'Routine' },
+                { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '' },
+                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', action: '+ Log' },
+                { key: 'nutrition', title: 'Nutrition', short: 'Food', action: '+ Log' },
+                { key: 'exercise', title: 'Exercise', short: 'Gym', action: 'Open' },
+                { key: 'dopamine', title: 'Dopamine', short: 'Dopa.', subtitle: '', onlyWhenRequired: true },
+                { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', action: '+ Log' },
+            ].map(section => ({ ...section, idCategory: SECTION_CATEGORY[section.key] })),
             expanded: {}
         }
     },
@@ -135,6 +155,8 @@ export default {
         if (this.metricStore.logItems.length == 0) this.metricStore.initializeLogItems();
         this.workoutStore = (await import('@/store/workoutStore')).useWorkoutStore();
         this.appStore = (await import('@/store/appStore')).useAppStore();
+        this.plannerStore.loadVerificationRequirements();
+        this.fetchVerifications();
         fetchDayBlocks(this.stores, this.selectedDate);
         this.fetchWorkouts();
         this.fetchSleep();
@@ -160,6 +182,7 @@ export default {
                     name: date.toLocaleDateString(undefined, { weekday: 'short' }),
                     number: date.getDate(),
                     isSelected: isSameDate(date, this.selectedDate),
+                    isClosed: this.plannerStore ? this.plannerStore.isVerified(date, VERIFICATION_CATEGORY.DAY) : false,
                 };
             });
         },
@@ -168,11 +191,75 @@ export default {
             let { blocks } = getDayBlocks(this.stores, this.selectedDate);
             return getDayRoutines(blocks, task => isTaskComplete(this.iterationStore, task, this.selectedDate));
         },
+        // The requirement rows in force on the selected day
+        dayRequirements() {
+            return this.plannerStore ? this.plannerStore.verificationRequirementsOn(this.selectedDate) : [];
+        },
+        // Sections the settings require to close the day, and that are due: Routines needs a scheduled routine
+        // (one a replan took off the day isn't), Exercise a workout on the day
+        requiredSections() {
+            return this.sections.filter(section => this.isRequired(section));
+        },
+        visibleSections() {
+            return this.sections.filter(section => !section.onlyWhenRequired || this.isRequired(section));
+        },
         verifiedCount() {
-            return this.sections.filter(section => section.verified).length;
-        }
+            return this.requiredSections.filter(section => this.isSectionVerified(section)).length;
+        },
+        isDayClosed() {
+            return this.plannerStore ? this.plannerStore.isVerified(this.selectedDate, VERIFICATION_CATEGORY.DAY) : false;
+        },
+        canCloseDay() {
+            return !this.isDayClosed && this.requiredSections.length > 0 && this.verifiedCount == this.requiredSections.length;
+        },
+        dayScoreText() {
+            if (this.isDayClosed) return 'Day closed';
+            if (this.requiredSections.length == 0) return 'Set up verification';
+            if (this.canCloseDay) return 'Close day';
+            return `${this.verifiedCount} / ${this.requiredSections.length} verified`;
+        },
     },
     methods: {
+        isRequired(section) {
+            if (!section.idCategory) return false;
+            let required = this.dayRequirements.some(r => r.idCategory == section.idCategory && (r.itemKey || '') == CARD_KEY);
+            if (!required) return false;
+            if (section.key == 'routines') return this.dayRoutines.length > 0;
+            if (section.key == 'exercise') return this.workoutStore ? dayWorkouts(this.workoutStore, this.selectedDate).length > 0 : false;
+            return true;
+        },
+        // A section's items have to be verified before it can be. So far only Nutrition has items: its meal tiles
+        canVerify(section) {
+            if (section.key == 'nutrition') {
+                return mealsVerified({ physicalStore: this.physicalStore, plannerStore: this.plannerStore }, this.selectedDate);
+            }
+            return true;
+        },
+        isSectionVerified(section) {
+            if (!section.idCategory || !this.plannerStore) return false;
+            return this.plannerStore.isVerified(this.selectedDate, section.idCategory, CARD_KEY);
+        },
+        // Un-verifying a section of a closed day reopens the day
+        async toggleVerified(section) {
+            let isVerified = !this.isSectionVerified(section);
+            if (!isVerified && this.isDayClosed) this.plannerStore.setVerified(this.selectedDate, VERIFICATION_CATEGORY.DAY, CARD_KEY, false);
+            this.plannerStore.setVerified(this.selectedDate, section.idCategory, CARD_KEY, isVerified);
+        },
+        // The day pill: opens the settings when nothing is required, closes the day once everything is verified,
+        // and reopens a closed day
+        onDayScore() {
+            if (!this.plannerStore) return;
+            if (this.isDayClosed) this.plannerStore.setVerified(this.selectedDate, VERIFICATION_CATEGORY.DAY, CARD_KEY, false);
+            else if (this.requiredSections.length == 0) this.showSettings = true;
+            else if (this.canCloseDay) this.plannerStore.setVerified(this.selectedDate, VERIFICATION_CATEGORY.DAY, CARD_KEY, true);
+        },
+        // The selected date's week, for the sections' chips and the week strip's closed-day dots
+        fetchVerifications() {
+            if (!this.plannerStore) return;
+            let first = sunday(this.selectedDate);
+            let last = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 6);
+            this.plannerStore.ensureVerifications(first, last);
+        },
         selectDate(date) {
             if (this.plannerStore) this.plannerStore.selectDate(date);
         },
@@ -249,6 +336,7 @@ export default {
             fetchDayBlocks(this.stores, this.selectedDate);
             this.fetchWorkouts();
             this.fetchSleep();
+            this.fetchVerifications();
         }
     },
 }
@@ -313,6 +401,50 @@ export default {
     background-color: white;
     border: 1px solid var(--dash-border);
     border-radius: 16px;
+}
+
+.day-score {
+    font: inherit;
+    color: inherit;
+}
+
+/* Every required section is verified: the pill is the Close day button */
+.day-score.closable {
+    border-color: var(--dash-green-dark);
+    background-color: var(--dash-green);
+    font-weight: 600;
+}
+
+.day-score.closed {
+    border-color: var(--dash-green-dark);
+}
+
+.settings-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    margin-bottom: 2px;
+    padding: 0;
+    border: none;
+    border-radius: 16px;
+    background-color: #EEF0F2;
+}
+
+.settings-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--dash-muted);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+/* A section the settings don't require today */
+.segment.optional {
+    opacity: 0.45;
 }
 
 .score-text {
@@ -492,6 +624,10 @@ export default {
     padding: 0 4px 0 12px;
     border: 1px solid #CDD0D5;
     color: var(--dash-muted);
+}
+
+.verify-chip:disabled {
+    opacity: 0.5;
 }
 
 .verify-chip.verified {
