@@ -1,5 +1,7 @@
 <template>
     <div class="dashboard-v3 d-flex flex-column">
+        <!-- The Sleep section's Import button opens this -->
+        <input ref="sleepFile" type="file" accept=".csv,text/csv" class="d-none" @change="importSleep">
         <!-- Title row -->
         <div class="title-row d-flex flex-row justify-content-between align-items-end">
             <div class="titles d-flex flex-column">
@@ -51,7 +53,9 @@
                     <span class="section-subtitle">{{ subtitle(section) }}</span>
                 </div>
                 <button v-if="expanded[section.key] && section.action" class="log-btn" type="button"
-                        @click.stop="onAction(section)">{{ section.action }}</button>
+                        :disabled="section.key == 'sleep' && sleepImport.state == 'busy'"
+                        :title="section.key == 'sleep' ? sleepImport.message : undefined"
+                        @click.stop="onAction(section)">{{ actionText(section) }}</button>
                 <button class="verify-chip d-flex flex-row align-items-center" type="button"
                         :class="{ verified: section.verified }"
                         @click.stop="section.verified = !section.verified">
@@ -102,11 +106,13 @@ export default {
             todoStore: undefined,
             iterationStore: undefined,
             physicalStore: undefined,
+            sleepImport: { state: 'idle', message: '' },
+            sleepImportTimer: undefined,
             metricStore: undefined,
             workoutStore: undefined,
             appStore: undefined,
             sections: [
-                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '', verified: true, action: '+ Log' },
+                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '', verified: true, action: 'Import' },
                 { key: 'routines', title: 'Routines', short: 'Routine', verified: true },
                 { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '', verified: true },
                 { key: 'inventory', title: 'Inventory Log', short: 'Inv.', verified: false, action: '+ Log' },
@@ -201,11 +207,38 @@ export default {
         fetchWorkouts() {
             if (this.workoutStore) this.workoutStore.ensureWorkoutsInRange(startOfDay(this.selectedDate), endOfDay(this.selectedDate));
         },
-        // The header button of an expanded section. Only Exercise's (Open) does something so far
+        // The header button of an expanded section: Exercise's opens the workout, Sleep's imports a sleep export
         onAction(section) {
+            if (section.key == 'sleep') {
+                this.$refs.sleepFile.click();
+                return;
+            }
             if (section.key == 'exercise' && this.appStore) {
                 openWorkoutPanel(this.appStore, focusWorkout(dayWorkouts(this.workoutStore, this.selectedDate)));
             }
+        },
+        actionText(section) {
+            if (section.key != 'sleep') return section.action;
+            let { state } = this.sleepImport;
+            if (state == 'busy') return 'Importing…';
+            if (state == 'done') return 'Imported';
+            if (state == 'error') return 'Import failed';
+            return section.action;
+        },
+        // Uploads the chosen sleep export; the button shows how it went for a few seconds
+        async importSleep(event) {
+            let file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file || !this.physicalStore) return;
+            this.sleepImport = { state: 'busy', message: '' };
+            try {
+                let sessions = await this.physicalStore.uploadSleepSessions(file);
+                this.sleepImport = { state: 'done', message: `Imported ${sessions.length} sleep session${sessions.length == 1 ? '' : 's'}` };
+            } catch (error) {
+                this.sleepImport = { state: 'error', message: error.message };
+            }
+            clearTimeout(this.sleepImportTimer);
+            this.sleepImportTimer = setTimeout(() => { this.sleepImport = { state: 'idle', message: '' }; }, 4000);
         },
         toggleExpanded(section) {
             this.expanded[section.key] = !this.expanded[section.key];

@@ -2,7 +2,7 @@ import { defineStore, acceptHMRUpdate } from 'pinia';
 import { getSocketConnection, deferUpdate } from './socket';
 import { getMealsInRange, getWaterLogs } from '../api/physicalAPI';
 import { sortAsc, replaceOrAddItem, removeItemByID, addDay } from '../../utility';
-import { postEndpoint } from '../api/api';
+import { postEndpoint, URL } from '../api/api';
 import { addYear } from '../../utility/timeUtility';
 
 let initialized = false;
@@ -68,6 +68,21 @@ export const usePhysicalStore = defineStore('physical', {
             if (this.sleepRequirement !== undefined) return;
             let response = await postEndpoint("Physical", "GetSleepRequirement").catch(() => undefined);
             if (response?.status?.success) this.sleepRequirement = response.result ?? null;
+        },
+        /* Uploads a sleep export (CSV) to UploadSleepSessiosn and adds the sessions it saved.
+         * Resolves to the saved sessions; throws with the server's message when the upload fails */
+        async uploadSleepSessions(file) {
+            let form = new FormData();
+            form.append('file', file);
+            let response = await fetch(`${URL}/api/Physical/UploadSleepSessions`, { method: 'POST', body: form });
+            let body = await response.json().catch(() => undefined);
+            if (!response.ok || !body?.status?.success) {
+                throw new Error(body?.status?.message || `Upload failed (${response.status})`);
+            }
+            let sessions = [...this.sleepSessions];
+            (body.result || []).forEach(session => replaceOrAddItem(session, sessions));
+            this.sleepSessions = sessions.sort((a, b) => +new Date(a.date) - +new Date(b.date));
+            return body.result || [];
         },
         /* Loads the sleep sessions from startAt through tomorrow, unless they already are.
          * A session's date is the day it ended (in local time) */
