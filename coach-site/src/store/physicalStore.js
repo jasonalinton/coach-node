@@ -17,7 +17,12 @@ export const usePhysicalStore = defineStore('physical', {
         meals: [],
         nutrientHistory: [],
         waterLogs: [],
-        bodyMeasurements: []
+        bodyMeasurements: [],
+        sleepSessions: [],
+        // The sleep targets (SleepRequirement): { bedtime, awaketime, requiredSleepHours }, null when none are set
+        sleepRequirement: undefined,
+        // Earliest day whose sleep sessions are loaded (they're loaded from there through today)
+        sleepLoadedFrom: undefined
     }),
     getters: {
         
@@ -58,6 +63,27 @@ export const usePhysicalStore = defineStore('physical', {
         queueNutrientHistoryRefresh() {
             clearTimeout(nutrientHistoryRefreshTimer);
             nutrientHistoryRefreshTimer = setTimeout(() => this.populateNutrientHistory(false, 7), 2000);
+        },
+        async loadSleepRequirement() {
+            if (this.sleepRequirement !== undefined) return;
+            let response = await postEndpoint("Physical", "GetSleepRequirement").catch(() => undefined);
+            if (response?.status?.success) this.sleepRequirement = response.result ?? null;
+        },
+        /* Loads the sleep sessions from startAt through tomorrow, unless they already are.
+         * A session's date is the day it ended (in local time) */
+        async ensureSleepSessionsFrom(startAt) {
+            let from = new Date(startAt);
+            from.setHours(0, 0, 0, 0);
+            if (this.sleepLoadedFrom && +this.sleepLoadedFrom <= +from) return;
+            // A day either side: the server compares dates without time zones
+            let response = await postEndpoint("Physical", "GetSleepSessionsInRange",
+                { startAt: addDay(from, -1), endAt: addDay(new Date(), 2) })
+                .catch(() => undefined);
+            if (!response?.result) return;
+            let sessions = [...this.sleepSessions];
+            response.result.forEach(session => replaceOrAddItem(session, sessions));
+            this.sleepSessions = sessions.sort((a, b) => +new Date(a.date) - +new Date(b.date));
+            if (!this.sleepLoadedFrom || +from < +this.sleepLoadedFrom) this.sleepLoadedFrom = from;
         },
         getMealsInRange(startAt, endAt, shouldRequestServer) {
             let _this = this;
