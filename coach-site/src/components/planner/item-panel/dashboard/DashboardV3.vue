@@ -65,6 +65,7 @@
             <template v-if="expanded[section.key]">
                 <DashRoutines v-if="section.key == 'routines'" :routines="dayRoutines" />
                 <DashNutrition v-else-if="section.key == 'nutrition'" />
+                <DashInventory v-else-if="section.key == 'inventory'" />
                 <div v-else class="section-body"></div>
             </template>
         </div>
@@ -74,6 +75,7 @@
 <script>
 import DashRoutines from './DashRoutines.vue';
 import DashNutrition, { dayMeals } from './DashNutrition.vue';
+import DashInventory, { inventorySummary } from './DashInventory.vue';
 import { getDayBlocks, getDayRoutines, fetchDayBlocks } from '../dynamic-planner/dayBlocks';
 import { isTaskComplete } from '../dynamic-planner/taskCompletion';
 import { startOfDay, sunday, isSameDate } from '../../../../../utility/timeUtility';
@@ -83,7 +85,7 @@ import { startOfDay, sunday, isSameDate } from '../../../../../utility/timeUtili
    and verification isn't saved anywhere yet */
 export default {
     name: 'DashboardV3',
-    components: { DashRoutines, DashNutrition },
+    components: { DashRoutines, DashNutrition, DashInventory },
     data: function () {
         return {
             plannerStore: undefined,
@@ -92,11 +94,12 @@ export default {
             todoStore: undefined,
             iterationStore: undefined,
             physicalStore: undefined,
+            metricStore: undefined,
             sections: [
                 { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '7h 12m · 2 of 4 checks', verified: true, canLog: true },
                 { key: 'routines', title: 'Routines', short: 'Routine', verified: true },
                 { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '4 of 6 on target', verified: true },
-                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', subtitle: 'Mood 7 · Mental 5 · Physical 8', verified: false, canLog: true },
+                { key: 'inventory', title: 'Inventory Log', short: 'Inv.', verified: false, canLog: true },
                 { key: 'nutrition', title: 'Nutrition', short: 'Food', verified: false, canLog: true },
                 { key: 'exercise', title: 'Exercise', short: 'Gym', subtitle: 'Push Day · in progress', verified: false, canLog: true },
                 { key: 'goals', title: 'Goals', short: 'Goals', subtitle: '2 of 3 on target', verified: false, canLog: true },
@@ -111,6 +114,9 @@ export default {
         this.todoStore = (await import('@/store/todoStore')).useTodoStore();
         this.iterationStore = (await import('@/store/iterationStore')).useIterationStore();
         this.physicalStore = (await import('@/store/physicalStore')).usePhysicalStore();
+        this.metricStore = (await import('@/store/metricStore')).useMetricStore();
+        // Log items (with their entries) only load when something asks for them: the Inventory Log section
+        if (this.metricStore.logItems.length == 0) this.metricStore.initializeLogItems();
         fetchDayBlocks(this.stores, this.selectedDate);
     },
     computed: {
@@ -152,6 +158,7 @@ export default {
         },
         subtitle(section) {
             if (section.key == 'nutrition') return this.nutritionSubtitle();
+            if (section.key == 'inventory') return this.metricStore ? (inventorySummary(this.metricStore, this.selectedDate) || 'Nothing logged yet') : '';
             if (section.key != 'routines') return section.subtitle;
             let routines = this.dayRoutines;
             if (routines.length == 0) return 'No routines today';

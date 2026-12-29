@@ -14,10 +14,7 @@
 
         <!-- Span: the span sets the bar size, so a chart never has more than 30 bars -->
         <div class="span-row d-flex flex-row align-items-center">
-            <div class="segmented d-flex flex-row">
-                <button v-for="option in spans" :key="option.key" type="button" class="segment"
-                        :class="{ selected: option.key == span }" @click="selectSpan(option.key)">{{ option.text }}</button>
-            </div>
+            <DashSegmented :options="spans" :modelValue="span" @update:modelValue="selectSpan" />
             <span class="bar-unit ms-auto">by {{ spanConfig.unit }}</span>
         </div>
 
@@ -35,16 +32,10 @@
 
 <script>
 import DashNutrientChart from './DashNutrientChart.vue';
+import DashSegmented from './DashSegmented.vue';
+import { SPANS, getSpan, spanRanges, spanTick, spanTitle } from './dashSpans';
 import { NUTRITION_GOAL } from '../../../../model/constants';
-import { startOfDay, endOfDay, addDay, addMonth, firstDayOfWeek, firstDayOfMonth, isToday,
-    toShortTimeString } from '../../../../../utility/timeUtility';
-
-const SPANS = [
-    { key: 'week', text: 'Week', unit: 'day', count: 7, previous: 'previous 7 days' },
-    { key: 'month', text: 'Month', unit: 'day', count: 30, previous: 'previous 30 days' },
-    { key: 'sixMonths', text: '6 mo', unit: 'week', count: 26, previous: 'previous 6 months' },
-    { key: 'year', text: 'Year', unit: 'month', count: 12, previous: 'last year' },
-];
+import { startOfDay, endOfDay, addDay, toShortTimeString } from '../../../../../utility/timeUtility';
 
 const METRICS = [
     { key: 'calories', text: 'Calories', unit: 'kcal', color: '#F4511E' },
@@ -60,7 +51,6 @@ export function dayMeals(physicalStore, date) {
 }
 
 const SPAN_STORAGE_KEY = 'dashboard-nutrition-span';
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /* The dashboard's Nutrition section: the day's meals, then a bar chart per nutrient (Figma "Version 4").
  * Week and Month show one bar per day against the daily goal. 6 mo shows weekly totals and Year monthly totals,
@@ -68,7 +58,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  * Daily totals come from physicalStore.nutrientHistory */
 export default {
     name: 'DashNutrition',
-    components: { DashNutrientChart },
+    components: { DashNutrientChart, DashSegmented },
     data: function () {
         return {
             plannerStore: undefined,
@@ -87,7 +77,7 @@ export default {
             return this.plannerStore ? startOfDay(this.plannerStore.selectedDate) : startOfDay(new Date());
         },
         spanConfig() {
-            return SPANS.find(s => s.key == this.span) || SPANS[0];
+            return getSpan(this.span);
         },
         // Daily totals by the day's start time
         dayTotals() {
@@ -118,10 +108,10 @@ export default {
         },
         // [{ start, end, days }] oldest first, for the span ending on the selected day; offset goes back whole spans
         ranges() {
-            return this.rangesFor(0);
+            return spanRanges(this.spanConfig, this.selectedDate, 0);
         },
         previousRanges() {
-            return this.rangesFor(1);
+            return spanRanges(this.spanConfig, this.selectedDate, 1);
         },
         metricRows() {
             let config = this.spanConfig;
@@ -132,8 +122,8 @@ export default {
                     key: +range.start,
                     value: this.total(range, metric.key),
                     goal: (!isDaily && dailyGoal) ? dailyGoal * range.days : undefined,
-                    tick: this.tick(index),
-                    title: this.title(range),
+                    tick: spanTick(config, range, index),
+                    title: spanTitle(config, range),
                 }));
                 let today = this.total({ start: this.selectedDate, end: this.selectedDate }, metric.key);
                 let goalLabel = '';
@@ -162,29 +152,6 @@ export default {
         },
         fetchMeals() {
             if (this.physicalStore) this.physicalStore.getMealsInRange(this.selectedDate, endOfDay(this.selectedDate), true);
-        },
-        rangesFor(offset) {
-            let { unit, count } = this.spanConfig;
-            let selected = this.selectedDate;
-            let ranges = [];
-            for (let i = count * (offset + 1) - 1; i >= count * offset; i--) {
-                let start, end;
-                if (unit == 'day') {
-                    start = startOfDay(addDay(selected, -i));
-                    end = start;
-                } else if (unit == 'week') {
-                    start = startOfDay(addDay(firstDayOfWeek(selected), -7 * i));
-                    end = addDay(start, 6);
-                } else {
-                    start = firstDayOfMonth(addMonth(selected, -i));
-                    end = startOfDay(addDay(addMonth(start, 1), -1));
-                }
-                // The current week or month only counts up to the selected day
-                if (+end > +selected) end = selected;
-                let days = Math.round((+startOfDay(end) - +startOfDay(start)) / 86400000) + 1;
-                ranges.push({ start, end, days });
-            }
-            return ranges;
         },
         // Sum of the daily totals from start to end (inclusive)
         total(range, key) {
@@ -218,35 +185,6 @@ export default {
                 text += change == 0 ? ` · same as ${previous}` : ` · ${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% vs ${previous}`;
             }
             return text;
-        },
-        // A few labels under the bars; the last bar is always labeled
-        tick(index) {
-            let { unit, count } = this.spanConfig;
-            let range = this.ranges[index];
-            let isLast = index == count - 1;
-            if (unit == 'day' && count <= 7) {
-                if (isLast && isToday(range.start)) return 'Today';
-                return range.start.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2);
-            }
-            if (unit == 'day') {
-                if (isLast) return isToday(range.start) ? 'Today' : this.shortDate(range.start);
-                return (count - 1 - index) % 7 == 0 ? this.shortDate(range.start) : '';
-            }
-            if (unit == 'week') {
-                if (isLast) return 'This wk';
-                return (count - 1 - index) % 4 == 0 && index > 1 ? this.shortDate(range.start) : '';
-            }
-            let month = MONTHS[range.start.getMonth()];
-            return isLast ? month : month[0];
-        },
-        title(range) {
-            let { unit } = this.spanConfig;
-            if (unit == 'day') return range.start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-            if (unit == 'week') return `Week of ${this.shortDate(range.start)}`;
-            return range.start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-        },
-        shortDate(date) {
-            return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         },
         mealTime(meal) {
             return meal.dateTime ? toShortTimeString(meal.dateTime) : '';
@@ -299,30 +237,6 @@ export default {
 .meal-time {
     font-size: 11px;
     color: var(--dash-muted);
-}
-
-.segmented {
-    gap: 2px;
-    padding: 2px;
-    border-radius: 8px;
-    background-color: #EEF0F2;
-}
-
-.segment {
-    padding: 3px 10px;
-    border: none;
-    border-radius: 6px;
-    background: none;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--dash-muted);
-}
-
-.segment.selected {
-    background-color: white;
-    font-weight: 600;
-    color: var(--dash-text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
 .bar-unit {
