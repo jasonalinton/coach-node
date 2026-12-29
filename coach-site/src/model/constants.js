@@ -340,6 +340,15 @@ export let NUTRITION_GOAL = {
     CALORIES_PER_DAY: 2000,
 };
 
+/* The meals food is logged to (the backend matches them by name to the meal todos). The plate sheet's target for a
+ * meal is its share of NUTRITION_GOAL.CALORIES_PER_DAY; it opens on the first meal whose `until` hour hasn't passed */
+export let MEALS = [
+    { name: 'Breakfast', share: 0.25, until: 10.5 },
+    { name: 'Lunch', share: 0.325, until: 15 },
+    { name: 'Dinner', share: 0.325, until: 21 },
+    { name: 'Snack', share: 0.1, until: 24 },
+];
+
 /* The daily-repeat todos the dashboard's Briefing section checks: a day is briefed (debriefed) once that day's
  * iteration of the todo is completed */
 export let BRIEFING_TODO = {

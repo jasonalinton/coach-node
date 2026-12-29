@@ -234,11 +234,11 @@ export default {
         inventoryItems() {
             return INVENTORY_ITEM_IDS.map(id => {
                 let item = this.logItems.find(x => x.id == id);
-                return item ? { id, text: item.text } : undefined;
+                return item ? { id, text: item.name } : undefined;
             }).filter(Boolean);
         },
         dopamineItems() {
-            return this.logItems.filter(x => !INVENTORY_ITEM_IDS.includes(x.id)).map(x => ({ id: x.id, text: x.text }));
+            return this.logItems.filter(x => !INVENTORY_ITEM_IDS.includes(x.id)).map(x => ({ id: x.id, text: x.name }));
         },
         // Routines with a schedule that hasn't ended
         routines() {

@@ -69,6 +69,21 @@ export const usePhysicalStore = defineStore('physical', {
             let response = await postEndpoint("Physical", "GetSleepRequirement").catch(() => undefined);
             if (response?.status?.success) this.sleepRequirement = response.result ?? null;
         },
+        /* Sets the in-bed and out-of-bed times of the night that ended on date (Dates). Sent as local wall-clock time,
+         * since sleep sessions are stored in the phone's local time. Resolves to the saved session */
+        async saveSleepTimes(date, timeInBed, timeOutBed) {
+            let local = d => {
+                let x = new Date(d), p = n => String(n).padStart(2, '0');
+                return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}:00`;
+            };
+            let response = await postEndpoint("Physical", "SaveSleepTimes",
+                { date: local(new Date(new Date(date).setHours(0, 0, 0, 0))), timeInBed: local(timeInBed), timeOutBed: local(timeOutBed) });
+            if (!response?.status?.success || !response.result) return undefined;
+            let sessions = [...this.sleepSessions];
+            replaceOrAddItem(response.result, sessions);
+            this.sleepSessions = sessions.sort((a, b) => +new Date(a.date) - +new Date(b.date));
+            return response.result;
+        },
         /* Uploads a sleep export (CSV) to UploadSleepSessiosn and adds the sessions it saved.
          * Resolves to the saved sessions; throws with the server's message when the upload fails */
         async uploadSleepSessions(file) {
@@ -194,6 +209,48 @@ export const usePhysicalStore = defineStore('physical', {
         async setFoodItemQuantity(mealID, foodItemID, quantity) {
             return postEndpoint("Physical", "SetFoodItemQuantity", { mealID, foodItemID, quantity })
             .then(response => response.result);
+        },
+        /* The plate sheet (nutrition/plate). What it opens with for a meal (Breakfast, Lunch, Dinner or Snack):
+         * { goTos: [{ foodItem, timesLogged, lastLoggedAt }], usual, savedUsuals, recentMeals }. A plate is
+         * { mealID, name, dateTime, timesLogged, foodItems }; each food item has its nutrients per gram, with
+         * quantity and idUnit set to the amount */
+        async getMealLogOptions(meal) {
+            return postEndpoint("Physical", "GetMealLogOptions", { meal })
+            .then(response => response?.result);
+        },
+        /* Logs a plate's foods ({ foodItemID, idUnit, quantity }) to a meal: mealID, else the meal named `meal` on
+         * dateTime's day. Resolves to { meal, mealFoodItemIDs }; the meal also arrives as an update */
+        async logPlate({ mealID, meal, dateTime, items }) {
+            let response = await postEndpoint("Physical", "LogPlate", { mealID, meal, dateTime, items });
+            if (!response?.status?.success) throw new Error(response?.status?.message || "Couldn't log the plate");
+            if (response.result?.meal) {
+                let meals = [...this.meals];
+                replaceOrAddItem(response.result.meal, meals);
+                this.meals = sortAsc(meals);
+            }
+            return response.result;
+        },
+        // Takes back the food rows logPlate added
+        async undoLogPlate(mealID, mealFoodItemIDs) {
+            let response = await postEndpoint("Physical", "UndoLogPlate", { mealID, mealFoodItemIDs });
+            if (!response?.status?.success) throw new Error(response?.status?.message || "Couldn't undo");
+            if (response.result) {
+                let meals = [...this.meals];
+                replaceOrAddItem(response.result, meals);
+                this.meals = sortAsc(meals);
+            }
+            return response.result;
+        },
+        /* Saves a plate as a usual meal (a meal with no time that only the plate sheet shows). Resolves to its ID */
+        async saveUsualMeal(meal, name, items) {
+            let response = await postEndpoint("Physical", "SaveUsualMeal", { meal, name, items });
+            if (!response?.status?.success) throw new Error(response?.status?.message || "Couldn't save the usual");
+            return response.result;
+        },
+        async removeUsualMeal(id) {
+            let response = await postEndpoint("Physical", "RemoveUsualMeal", { id });
+            if (!response?.status?.success) throw new Error(response?.status?.message || "Couldn't remove the usual");
+            return response.result;
         },
         runUpdates(updates) {
             let _this = this;

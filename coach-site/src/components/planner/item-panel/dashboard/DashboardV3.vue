@@ -63,10 +63,11 @@
                     <span class="section-title">{{ section.title }}</span>
                     <span class="section-subtitle">{{ subtitle(section) }}</span>
                 </div>
+                <button v-if="expanded[section.key] && section.key == 'sleep'" class="log-btn" type="button"
+                        :disabled="sleepImport.state == 'busy'" :title="sleepImport.message"
+                        @click.stop="$refs.sleepFile.click()">{{ importText }}</button>
                 <button v-if="expanded[section.key] && section.action" class="log-btn" type="button"
-                        :disabled="section.key == 'sleep' && sleepImport.state == 'busy'"
-                        :title="section.key == 'sleep' ? sleepImport.message : undefined"
-                        @click.stop="onAction(section)">{{ actionText(section) }}</button>
+                        @click.stop="onAction(section)">{{ section.action }}</button>
                 <button v-if="section.idCategory" class="verify-chip d-flex flex-row align-items-center" type="button"
                         :class="{ verified: isSectionVerified(section) }"
                         :disabled="!isSectionVerified(section) && !canVerify(section)"
@@ -91,6 +92,11 @@
             </template>
         </div>
         </template>
+        <!-- Log forms, as sheets over the dashboard -->
+        <DashSleepForm v-if="form == 'sleep'" :date="selectedDate" @close="form = undefined" />
+        <DashInventoryForm v-if="form == 'inventory'" :date="selectedDate" @close="form = undefined" />
+        <!-- Nutrition's + Log: the plate sheet, on the meal that fits the time -->
+        <PlateSheet v-if="form == 'nutrition'" :date="selectedDate" @close="form = undefined" />
     </div>
 </template>
 
@@ -100,6 +106,9 @@ import DashNutrition, { dayMeals, mealsVerified } from './DashNutrition.vue';
 import DashInventory, { inventorySummary } from './DashInventory.vue';
 import DashSleep from './DashSleep.vue';
 import DashVerificationSettings from './DashVerificationSettings.vue';
+import DashSleepForm from './DashSleepForm.vue';
+import DashInventoryForm from './DashInventoryForm.vue';
+import PlateSheet from '../nutrition/plate/PlateSheet.vue';
 import { SECTION_CATEGORY, CARD_KEY } from './dashVerification';
 import { VERIFICATION_CATEGORY } from '../../../../model/constants';
 import DashBriefing, { briefingSummary } from './DashBriefing.vue';
@@ -114,7 +123,7 @@ import { startOfDay, endOfDay, sunday, isSameDate } from '../../../../../utility
    (plannerStore): a section's Verify chip, and Close day once every section the settings require is verified */
 export default {
     name: 'DashboardV3',
-    components: { DashRoutines, DashNutrition, DashInventory, DashExercise, DashSleep, DashBriefing, DashVerificationSettings },
+    components: { DashRoutines, DashNutrition, DashInventory, DashExercise, DashSleep, DashBriefing, DashVerificationSettings, DashSleepForm, DashInventoryForm, PlateSheet },
     data: function () {
         return {
             plannerStore: undefined,
@@ -129,9 +138,11 @@ export default {
             workoutStore: undefined,
             appStore: undefined,
             showSettings: false,
+            // The open log form: sleep, inventory or nutrition (the plate sheet)
+            form: undefined,
             // idCategory: the section's verification category. Goals isn't verified; Dopamine only shows when required
             sections: [
-                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '', action: 'Import' },
+                { key: 'sleep', title: 'Sleep', short: 'Sleep', subtitle: '', action: '+ Log' },
                 { key: 'routines', title: 'Routines', short: 'Routine' },
                 { key: 'briefing', title: 'Briefing', short: 'Brief', subtitle: '' },
                 { key: 'inventory', title: 'Inventory Log', short: 'Inv.', action: '+ Log' },
@@ -162,6 +173,14 @@ export default {
         this.fetchSleep();
     },
     computed: {
+        // The Sleep section's Import button: how the last upload went, for a few seconds
+        importText() {
+            let { state } = this.sleepImport;
+            if (state == 'busy') return 'Importing…';
+            if (state == 'done') return 'Imported';
+            if (state == 'error') return 'Import failed';
+            return 'Import';
+        },
         stores() {
             return { plannerStore: this.plannerStore, eventStore: this.eventStore, routineStore: this.routineStore,
                 todoStore: this.todoStore, iterationStore: this.iterationStore };
@@ -294,23 +313,15 @@ export default {
         fetchWorkouts() {
             if (this.workoutStore) this.workoutStore.ensureWorkoutsInRange(startOfDay(this.selectedDate), endOfDay(this.selectedDate));
         },
-        // The header button of an expanded section: Exercise's opens the workout, Sleep's imports a sleep export
+        // The header button of an expanded section: Sleep, Inventory Log and Nutrition open their log form, Exercise the workout
         onAction(section) {
-            if (section.key == 'sleep') {
-                this.$refs.sleepFile.click();
+            if (section.key == 'sleep' || section.key == 'inventory' || section.key == 'nutrition') {
+                this.form = section.key;
                 return;
             }
             if (section.key == 'exercise' && this.appStore) {
                 openWorkoutPanel(this.appStore, focusWorkout(dayWorkouts(this.workoutStore, this.selectedDate)));
             }
-        },
-        actionText(section) {
-            if (section.key != 'sleep') return section.action;
-            let { state } = this.sleepImport;
-            if (state == 'busy') return 'Importing…';
-            if (state == 'done') return 'Imported';
-            if (state == 'error') return 'Import failed';
-            return section.action;
         },
         // Uploads the chosen sleep export; the button shows how it went for a few seconds
         async importSleep(event) {

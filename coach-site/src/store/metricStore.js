@@ -144,10 +144,12 @@ export const useMetricStore = defineStore('metric', {
         },
         async logLogItem(model) {
             let _this = this;
+            // Resolves to the saved log item, or undefined when it didn't save
             return postEndpoint("Metric", "LogLogItem", model)
                 .then((response) => {
-                    if (response.result)
+                    if (response?.result)
                         replaceOrAddItem(response.result, _this.logItems);
+                    return response?.result;
                 });
         },
         async deleteLogEntry(logEntryID) {

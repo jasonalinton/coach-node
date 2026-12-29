@@ -2,9 +2,16 @@
     <div class="meal d-flex flex-column">
         <div class="d-flex flex-row align-items-center ps-1">
             <span class="name">{{ meal.name }}</span>
-            <img class="icon-button ms-1" src="/icon/add-button.png" :width="15" :height="15" 
+            <img class="icon-button ms-1" src="/icon/add-button.png" :width="15" :height="15"
                  @click="addFood" />
+            <!-- Opens the plate sheet: build this meal from its go-to foods, usuals and recent meals -->
+            <button class="icon-button plate-button ms-1" type="button" :aria-label="`Log ${meal.name} plate`"
+                    title="Log a plate" @click="showPlate = true">
+                <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" /><circle cx="8" cy="8" r="3.5" /></svg>
+            </button>
         </div>
+        <PlateSheet v-if="showPlate" :meal="meal.name" :date="meal.dateTime" :mealID="meal.id"
+                    @close="showPlate = false" />
         <div v-if="infoExpanded" class="d-flex flex-row justify-content-between p-1"
              @click="itemsExpanded = !itemsExpanded">
             <!-- Calories -->
@@ -97,12 +104,13 @@
 import { usePhysicalStore } from '@/store/physicalStore'
 import DateTimeSelector from '../../../controls/select/DateTimeSelector.vue'
 import FoodItemTable from './FoodItemTable.vue';
+import PlateSheet from './plate/PlateSheet.vue';
 import { floatString } from '../../../../../utility';
 import { toShortTimeString, setTimeFromDate, addMinutes } from '../../../../../utility/timeUtility';
 
 export default {
     name: '',
-    components: { FoodItemTable, DateTimeSelector },
+    components: { FoodItemTable, DateTimeSelector, PlateSheet },
     props: {
         meal: Object
     },
@@ -117,6 +125,7 @@ export default {
             isEditWater: false,
             isTimeValid: true,
             editTime: false,
+            showPlate: false,
             startAt: undefined,
             endAt: undefined
         }
@@ -280,6 +289,28 @@ function saveTime() {
 }
 
 .meal:hover .icon-button {
+    visibility: visible;
+}
+
+.plate-button {
+    display: inline-flex;
+    width: 17px;
+    height: 17px;
+    padding: 0;
+    border: none;
+    background: none;
+}
+
+.plate-button svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: #212529;
+    stroke-width: 1.3;
+}
+
+/* Keyboard users can reach the button even when the meal isn't hovered */
+.plate-button:focus-visible {
     visibility: visible;
 }
 
