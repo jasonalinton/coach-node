@@ -11,7 +11,7 @@
                     <div :style="{ 'width': '12px', 'height': '40px', 'background-color': '#4285F4', 'margin-left': '3px', 'margin-top': '8px', 'border-radius': '4px'}"></div></div>
                 </div>
                 <div class="d-flex flex-row mb-1">
-                    <img class="briefing" :class="[{ active: selectedPanel == 'briefing' }]" src='/icon/briefing2.png' width="40" height="40"
+                    <img class="briefing" :class="[{ active: selectedPanel == 'briefing' }]" src='/icon/briefing-megaphone.svg' width="40" height="40"
                          @click="setSelectedPanel('briefing')"/>
                     <div v-if="selectedPanel == 'briefing'">
                     <div :style="{ 'width': '12px', 'height': '40px', 'background-color': '#4285F4', 'margin-left': '3px', 'border-radius': '4px'}"></div></div>
