@@ -20,13 +20,26 @@ export function saveBlockEvent(eventStore, block, event = block.event) {
     return eventStore.saveOrUpdateEvent(event, { idType: EVENTTYPE.BLOCKROUTINE, idRepeat: block.repeat?.id });
 }
 
-/* The task counts as done: it's completed, or another of its todo's iterations that day is */
+/* Whether the iteration is logged for the same block as the task (both of the same todo). A todo in more than one
+ * routine block (Wash your face in Morning Hygiene and in Night) has a repeat for each block, so completing it in one
+ * block doesn't complete it in the other. It isn't when they're from different repeats, or mapped to different
+ * events. An iteration with neither (logged outside any block) counts for every block */
+export function isSameBlockIteration(task, iteration) {
+    if (!task || !iteration) return false;
+    if (task.repeatID != null && iteration.repeatID != null && task.repeatID != iteration.repeatID) return false;
+    if (task.eventID != null && iteration.eventID != null && task.eventID != iteration.eventID) return false;
+    return true;
+}
+
+/* The task counts as done: it's completed, or another of its todo's iterations that day is, logged for the same
+ * block (see isSameBlockIteration) */
 export function isTaskComplete(iterationStore, task, selectedDate) {
     if (!task) return false;
     if (task.completedAt) return true;
     let idTodo = task.idTodo ?? task.todoID;
     if (!iterationStore || !selectedDate || idTodo == null) return false;
-    return iterationStore.getTodoIterationsOnDate(idTodo, selectedDate).some(i => i.completedAt);
+    return iterationStore.getTodoIterationsOnDate(idTodo, selectedDate)
+        .some(i => i.completedAt && isSameBlockIteration(task, i));
 }
 
 /* Completes the task. A phantom (unsaved) task is created as a completed repeat iteration; a saved one is toggled

@@ -340,6 +340,7 @@ export default {
                 unlogged: 'Started or missed with nothing logged: moves to after now',
                 split: 'Interrupted with open tasks: ends at its last logged task, the rest continues in a new block',
                 upcoming: 'Upcoming: keeps its time unless pushed',
+                later: 'Starts after the end time: unchanged',
             },
             orderKinds: {
                 moves: { text: 'Moves', tone: 'blue' },
@@ -649,7 +650,7 @@ async function onApprove() {
             let end = new Date(item.after.endAt).toJSON();
             if (item.splitFrom) {
                 newEvents.push({ clientKey: item.key, text: event.text, start, end, idType: EVENTTYPE.BLOCKROUTINE });
-                splits.push({ fromKey: item.splitFrom, newEventKey: item.key, taskKeys: item.tasks.map(t => t.key) });
+                splits.push({ fromKey: item.splitFrom, newEventKey: item.key, taskKeys: item.tasks.map(t => t.taskKey) });
             } else if (item.timeChanged && event.id > 0) {
                 eventUpdates.push({ eventID: event.id, start, end });
             } else if (item.timeChanged) {

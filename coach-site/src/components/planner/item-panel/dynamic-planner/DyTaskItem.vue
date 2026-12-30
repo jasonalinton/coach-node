@@ -23,7 +23,7 @@
 import iconStatusIncomplete from '@/assets/icons/icon-status-incomplete.svg';
 import iconStatusCheck from '@/assets/icons/icon-status-check.svg';
 import iconDeleteX from '@/assets/icons/icon-delete-x.svg';
-import { completeTask, uncompleteTask } from './taskCompletion';
+import { completeTask, uncompleteTask, isSameBlockIteration } from './taskCompletion';
 
 export default {
     name: 'DyTaskItem',
@@ -99,7 +99,7 @@ export default {
         },
         status() {
             if (!this.iteration) return 'incomplete';
-            if (this.iteration.completedAt || this.dayIterations.some(i => i.completedAt)) return 'complete';
+            if (this.iteration.completedAt || this.dayIterations.some(i => i.completedAt && isSameBlockIteration(this.iteration, i))) return 'complete';
             if (this.iteration.attemptedAt) return 'partial';
             return 'incomplete';
         },

@@ -15,6 +15,7 @@ import { startOfDay, endOfDay } from '../../../../../utility/timeUtility';
  *     logged since, or nothing was logged in it for STALE_MINUTES): it's split. The block ends at its last
  *     logged task and a new block with the same name takes the open tasks, placed after now like a moved block
  *   - Otherwise (still going, or everything done) it keeps its times
+ * Blocks scheduled to start at or after the end time are left as they are: the plan doesn't reach them.
  *
  * Blocks are placed in block order: the user's (blockOrder), or by default moved blocks by repeat time and
  * upcoming ones by their scheduled time.
@@ -36,6 +37,21 @@ const MIN_SPLIT_MINUTES = 5;
 export function taskKey(task) {
     let idTodo = task.idTodo ?? task.todoID;
     return (idTodo != null) ? `todo-${idTodo}` : `iteration-${task.id}`;
+}
+
+/* The task's key within its block. The same todo can be in more than one block (Wash your face in Morning Hygiene
+ * and in Night), so what a plan removes or keeps is recorded per block */
+export function blockTaskKey(blockKey, task) {
+    return `${blockKey}/${taskKey(task)}`;
+}
+
+/* Whether the day plan's removed task keys cover the task in the block. A split's new block also answers to the key
+ * it had in the plan that made it (continuesKey, `continue-<split block key>`). Plans saved before keys were per
+ * block hold bare task keys, which cover the todo in every block */
+export function isRemovedTask(removedTaskKeys, block, task) {
+    let key = taskKey(task);
+    return removedTaskKeys.has(key) || removedTaskKeys.has(`${block.key}/${key}`)
+        || (!!block.continuesKey && removedTaskKeys.has(`${block.continuesKey}/${key}`));
 }
 
 function estimate(block, task) {
@@ -156,9 +172,9 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
     // Which open tasks make the plan: picked across all blocks in priority order, each kept only if the plan still
     // fits with it (see schedule). Attempted tasks are always in. Tasks the user chose to keep are added after,
     // on top, so keeping one never pushes another out; the plan just goes over
-    let plannable = [...items.filter(i => i.state != 'split' && i.state != 'past'), ...continuations];
+    let plannable = [...items.filter(i => !['split', 'past', 'later'].includes(i.state)), ...continuations];
     let entries = plannable.flatMap(i => i.block.tasks
-        .map((task, index) => ({ i, task, index, key: taskKey(task), minutes: estimate(i.block, task) }))
+        .map((task, index) => ({ i, task, index, key: blockTaskKey(i.key, task), minutes: estimate(i.block, task) }))
         .filter(x => !x.task.completedAt));
     let required = entries.filter(x => isLogged(x.task));
     let forced = entries.filter(x => !isLogged(x.task) && kept.has(x.key));
@@ -188,7 +204,7 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
 
     let result = [...items, ...continuations].map(i => {
         if (i.state == 'split') return planSplit(i);
-        if (i.state == 'past') return planLocked(i);
+        if (i.state == 'past' || i.state == 'later') return planLocked(i);
         return planBlock(i, plan.get(i));
     });
     let startOf = b => b.after.removed ? b.before.startAt : b.after.startAt;
@@ -215,6 +231,7 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
     return { blocks: result, orderList, isCustomOrder: order.join() != defaultOrder.join(), details, ...summarize(result, s, e) };
 
     function classify(i) {
+        if (i.bs >= e) return 'later';
         if (i.bs > s) return 'upcoming';
         if (!i.hasLogs) {
             if (moveUnlogged) return 'unlogged';
@@ -266,12 +283,13 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
         return { times, overflow };
     }
 
-    /* A block that's over and done with: unchanged, as the last approved plan had it */
+    /* A block that's over and done with, or that starts after the end time: unchanged, as the last approved plan
+     * had it */
     function planLocked(i) {
         let wasRemoved = removedBlockKeys.has(i.key);
         let tasks = i.block.tasks.map(task => {
-            let wasVisible = !wasRemoved && !removedTaskKeys.has(taskKey(task));
-            return { task, key: taskKey(task), minutes: estimate(i.block, task), points: blockTaskPoints(i.block, task),
+            let wasVisible = !wasRemoved && !isRemovedTask(removedTaskKeys, i.block, task);
+            return { task, key: blockTaskKey(i.key, task), taskKey: taskKey(task), minutes: estimate(i.block, task), points: blockTaskPoints(i.block, task),
                 wasVisible, kept: wasVisible, byUser: false, change: wasVisible ? (task.completedAt ? 'done' : 'kept') : null,
                 canKeep: false };
         });
@@ -288,9 +306,9 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
     function planSplit(i) {
         let wasRemoved = removedBlockKeys.has(i.key);
         let tasks = i.block.tasks.map(task => {
-            let wasVisible = !wasRemoved && !removedTaskKeys.has(taskKey(task));
+            let wasVisible = !wasRemoved && !isRemovedTask(removedTaskKeys, i.block, task);
             let done = !!task.completedAt;
-            return { task, key: taskKey(task), minutes: estimate(i.block, task), points: blockTaskPoints(i.block, task),
+            return { task, key: blockTaskKey(i.key, task), taskKey: taskKey(task), minutes: estimate(i.block, task), points: blockTaskPoints(i.block, task),
                 wasVisible, kept: done, byUser: false, change: done ? (wasVisible ? 'done' : 'added') : 'movedOut',
                 canKeep: false };
         });
@@ -313,17 +331,19 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
             reason = 'Nothing logged yet, so the whole block moves to after now, fit to its tasks';
         }
 
+        // A continuation's tasks were hidden (or not) in the block it splits
+        let source = isContinuation ? (items.find(o => o.key == i.splitFrom) || i).block : i.block;
         let tasks = i.block.tasks.map(task => {
-            let key = taskKey(task);
+            let key = blockTaskKey(i.key, task);
             let entry = entries.find(x => x.i === i && x.task === task);
             let isKept = !!task.completedAt || (!!entry && selected.has(entry));
-            let wasVisible = !wasRemoved && !sourceRemoved && !removedTaskKeys.has(key);
+            let wasVisible = !wasRemoved && !sourceRemoved && !isRemovedTask(removedTaskKeys, source, task);
             let change = null;
             if (isKept && wasVisible) change = isContinuation ? 'moved' : (task.completedAt ? 'done' : 'kept');
             else if (isKept) change = 'added';
             else if (wasVisible) change = 'removed';
             let minutes = estimate(i.block, task);
-            return { task, key, minutes, points: blockTaskPoints(i.block, task), wasVisible, kept: isKept,
+            return { task, key, taskKey: taskKey(task), minutes, points: blockTaskPoints(i.block, task), wasVisible, kept: isKept,
                 byUser: kept.has(key) && !task.completedAt, change, canKeep: !task.completedAt,
                 reason: isKept ? undefined : (removed ? `Block removed: ${reason.toLowerCase()}` 
                     : `Needs ${minutes}m; higher-priority tasks fill the time`) };

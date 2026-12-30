@@ -1,4 +1,5 @@
-import { taskKey } from './replan';
+import { taskKey, isRemovedTask } from './replan';
+import { isSameBlockIteration } from './taskCompletion';
 import { startOfDay, endOfDay } from '../../../../../utility/timeUtility';
 import { sortAsc } from '../../../../../utility';
 import { EVENTTYPE } from '../../../../model/constants';
@@ -83,7 +84,7 @@ export function getDayBlocks(stores, selectedDate) {
         let removedTaskKeys = new Set(dayPlan.removedTaskKeys || []);
         shown = allBlocks
             .filter(block => !removedBlockKeys.has(block.key))
-            .map(block => ({ ...block, tasks: block.tasks.filter(task => !removedTaskKeys.has(taskKey(task))) }))
+            .map(block => ({ ...block, tasks: block.tasks.filter(task => !isRemovedTask(removedTaskKeys, block, task)) }))
             .filter(block => block.tasks.length > 0);
     }
 
@@ -108,6 +109,8 @@ function applySplits(blocks, splits) {
         // The new block takes the split block's place in the day, and continues its routine
         if (from.orderTime != null) to.orderTime = from.orderTime;
         if (!to.routine) to.routine = from.routine;
+        // The key the replan that made it knew it by, which what it removed is recorded under (see isRemovedTask)
+        to.continuesKey = `continue-${split.fromKey}`;
 
         let keys = new Set(split.taskKeys);
         let moving = from.tasks.filter(task => keys.has(taskKey(task)));
@@ -163,7 +166,9 @@ function newBlockEvent(selectedDate, repeat, routine, id) {
 }
 
 /* One task per routine todo, plus any iterations mapped to the event. A todo's task is, in order: the iteration
- * mapped to the event, its iteration completed that day, any iteration that day, or a new unsaved task.
+ * mapped to the event, its iteration completed that day, any iteration that day, or a new unsaved task. Only the
+ * day's iterations logged for this block count (isSameBlockIteration): a todo that's also in another block keeps
+ * its own task here.
  * Returns { tasks, timeEstimates, points, estimateSources }: these map each task's key (taskKey) to its minutes,
  * points, and where the minutes came from ('routine block', 'todo' or 'default'). They're kept apart from the tasks, which are the store's iterations, so they don't overwrite the
  * iterations' own values and a todo's estimate or points changing is picked up on the next recompute */
@@ -182,7 +187,9 @@ function getBlockTasks(stores, selectedDate, event, repeat, routine) {
         if (!todo) return;
 
         let repeat_Todo = todo.repeats.find(r => r.routineRepeatID == repeat.id);
-        let iterations = sortAsc(iterationStore.getTodoIterationsOnDate(idTodo, selectedDate), 'attemptedAt');
+        let own = { repeatID: repeat_Todo?.id, eventID: event.id > 0 ? event.id : undefined };
+        let iterations = sortAsc(iterationStore.getTodoIterationsOnDate(idTodo, selectedDate), 'attemptedAt')
+            .filter(i => isSameBlockIteration(own, i));
         let task = mapped.find(i => todoIDOf(i) == idTodo)
             || iterations.find(i => i.completedAt)
             || iterations[0]
