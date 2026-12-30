@@ -91,6 +91,37 @@ export function getDayBlocks(stores, selectedDate) {
     return { allBlocks, blocks: shown, blockEvents, dayPlan };
 }
 
+/* What's already on the day's calendar outside the routine blocks, which a replan plans around:
+ * [{ key, text, startAt, endAt }] in ms, by start. That's saved events that aren't blocks, and iterations scheduled
+ * to a time that aren't mapped to an event (the same ones the calendar shows on their own). All-day events, and
+ * iterations without a time (they start and end at the same moment, or span the whole day), don't take up time */
+export function getBusyTimes(stores, selectedDate) {
+    if (!stores || !selectedDate) return [];
+    let dayStart = +startOfDay(selectedDate);
+    let dayEnd = +endOfDay(selectedDate);
+    let DAY = 24 * 60 * 60000;
+    let busy = [];
+    let time = value => +(typeof value == 'string' ? value.toDate() : new Date(value));
+    let add = (key, text, startAt, endAt) => {
+        let s = time(startAt);
+        let e = time(endAt);
+        if (!(e > s) || e - s >= DAY - 60000) return;
+        busy.push({ key, text: text || '', startAt: s, endAt: e });
+    };
+
+    if (stores.eventStore) {
+        stores.eventStore.getEvents(dayStart, dayEnd, false)
+            .filter(e => e.id > 0 && !e.isAllDay && !e.isBlock && !(e.type && e.type.id == EVENTTYPE.BLOCKROUTINE))
+            .forEach(e => add(`event-${e.id}`, e.text, e.startAt, e.endAt));
+    }
+    if (stores.iterationStore) {
+        stores.iterationStore.getIterationsInRange(dayStart, dayEnd)
+            .filter(i => i.id > 0 && i.eventID == null && i.startAt && i.endAt)
+            .forEach(i => add(`iteration-${i.id}`, i.text, i.startAt, i.endAt));
+    }
+    return sortAsc(busy, 'startAt');
+}
+
 /* Minutes after midnight of the repeat's start time ("HH:mm"), or undefined without one */
 function repeatOrderTime(repeat) {
     if (!repeat || !repeat.startTime) return undefined;

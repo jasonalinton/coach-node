@@ -2,6 +2,7 @@
     <div class="dynamic-planner-panel d-flex flex-column">
         <ReplanForm v-if="isReplanning"
                     :blocks="allBlocks"
+                    :busy="busyTimes"
                     :selected-date="selectedDate"
                     :todoIDs="replanTodoIDs"
                     :priorityLabels="replanPriorityLabels"
@@ -43,7 +44,7 @@
 <script>
 import DyBlockEvent from './DyBlockEvent.vue';
 import ReplanForm from './ReplanForm.vue';
-import { getDayBlocks, fetchDayBlocks } from './dayBlocks';
+import { getDayBlocks, fetchDayBlocks, getBusyTimes } from './dayBlocks';
 import { toShortWeekdayString, isToday, toNumberTimeString } from '../../../../../utility/timeUtility';
 import { currentKanbanRows } from '@/store/goalStore';
 import { PRIORITY_GOAL, ITEMTYPES, TIMEFRAME, KANBAN_COLUMN } from '../../../../model/constants';
@@ -117,6 +118,10 @@ export default {
         },
         dayBlocks() {
             return getDayBlocks(this.stores, this.selectedDate);
+        },
+        // What's already on the day's calendar outside the blocks, which a replan plans around
+        busyTimes() {
+            return getBusyTimes(this.stores, this.selectedDate);
         },
         stores() {
             return { plannerStore: this.plannerStore, eventStore: this.eventStore, routineStore: this.routineStore,

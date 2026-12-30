@@ -315,6 +315,8 @@ export default {
         todoIDs: { type: Array, default: () => [] },
         // The day's last approved replan, if any
         dayPlan: { type: Object, default: undefined },
+        // What's already on the day's calendar outside the blocks, to plan around (see getBusyTimes in dayBlocks.js)
+        busy: { type: Array, default: () => [] },
         // Where each todo's priority comes from, by todo ID: { priority, position, goal }
         priorityLabels: { type: Object, default: () => ({}) },
     },
@@ -388,6 +390,7 @@ export default {
                 keptKeys: this.keptKeys,
                 removedBefore: { blockKeys: this.dayPlan?.removedBlockKeys, taskKeys: this.dayPlan?.removedTaskKeys },
                 blockOrder: this.blockOrder,
+                busy: this.busy,
             });
         },
         dateText() {
@@ -456,7 +459,10 @@ export default {
             let kept = picks.filter(p => p.result != 'skipped').length;
             return [
                 { title: 'Time window', 
-                  text: `${toShortTimeString(this.start)} to ${this.endText}: ${formatMinutes(this.proposal.capacity.available)} to plan` },
+                  text: `${toShortTimeString(this.start)} to ${this.endText}: ${formatMinutes(this.proposal.capacity.available)} to plan`
+                      + (details.busy.length ? ', not counting what\'s already on the calendar' : ''),
+                  rows: details.busy.map(b => ({ key: b.key, name: b.texts.join(', ') || 'Event',
+                      text: `${toShortTimeString(new Date(b.startAt))} – ${toShortTimeString(new Date(b.endAt))}` })) },
                 { title: 'Sort out the blocks', text: 'Blocks that have started are handled by what was logged in them',
                   rows: details.blocks.map(b => ({ key: b.key, name: b.text, text: this.stateTexts[b.state] || b.state })) },
                 { title: 'Rank the open tasks', 
@@ -464,7 +470,7 @@ export default {
                 { title: 'Pick tasks', 
                   text: `In rank order, each task is added if the whole plan still fits before ${this.endText}. ${kept} kept, ${picks.length - kept} won't fit.` },
                 { title: 'Place the blocks', 
-                  text: 'In block order. Moved blocks start when the one before ends and are sized to their kept tasks (15m at least); upcoming blocks keep their time unless pushed. Blocks with nothing kept are removed.' },
+                  text: 'In block order. Moved blocks start when the one before ends and are sized to their kept tasks (15m at least); upcoming blocks keep their time unless pushed. No block overlaps what\'s already on the calendar; it goes after it instead. Blocks with nothing kept are removed.' },
             ];
         },
         totalRows() {

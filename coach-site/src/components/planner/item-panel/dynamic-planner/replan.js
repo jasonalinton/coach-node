@@ -16,6 +16,8 @@ import { startOfDay, endOfDay } from '../../../../../utility/timeUtility';
  *     logged task and a new block with the same name takes the open tasks, placed after now like a moved block
  *   - Otherwise (still going, or everything done) it keeps its times
  * Blocks scheduled to start at or after the end time are left as they are: the plan doesn't reach them.
+ * What's already on the calendar (busy: events and scheduled tasks outside the blocks, see getBusyTimes) is planned
+ * around: blocks are only placed in the free time between them.
  *
  * Blocks are placed in block order: the user's (blockOrder), or by default moved blocks by repeat time and
  * upcoming ones by their scheduled time.
@@ -122,9 +124,10 @@ export function planStart(selectedDate, now = new Date()) {
 }
 
 export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = true, removeEmpty = false,
-    keptKeys = [], removedBefore = {}, blockOrder = [] }) {
+    keptKeys = [], removedBefore = {}, blockOrder = [], busy = [] }) {
     let s = +start;
     let e = +end;
+    let busyTimes = mergeBusy(busy, s, e);
     let removedBlockKeys = new Set(removedBefore.blockKeys || []);
     let removedTaskKeys = new Set(removedBefore.taskKeys || []);
     let kept = new Set(keptKeys);
@@ -222,13 +225,14 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
     let details = {
         blocks: [...items].sort((a, b) => a.order - b.order)
             .map(i => ({ key: i.key, text: i.block.event.text, state: i.state, scheduledAt: i.bs, endsAt: i.be })),
+        busy: busyTimes.map(b => ({ key: b.keys.join(), texts: b.texts, startAt: b.startAt, endAt: b.endAt })),
         picks: trace.map(({ x, result, why }) => ({
             key: x.key, task: x.task, blockText: x.i.block.event.text, minutes: x.minutes,
             estimateSource: (x.i.block.estimateSources || {})[x.key], rank: rank(x.task) < todoIDs.length ? rank(x.task) + 1 : null,
             result, why })),
     };
 
-    return { blocks: result, orderList, isCustomOrder: order.join() != defaultOrder.join(), details, ...summarize(result, s, e) };
+    return { blocks: result, orderList, isCustomOrder: order.join() != defaultOrder.join(), details, ...summarize(result, s, e, busyTimes) };
 
     function classify(i) {
         if (i.bs >= e) return 'later';
@@ -250,18 +254,19 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
      *     before it ends, sized to its selected tasks (MIN_BLOCK_MINUTES at least), and is removed with none.
      *     An upcoming block starts at its time, or later if the one before it runs into it, and is removed with
      *     none if removeEmpty is on
+     *   - Neither overlaps what's already on the calendar: a block that would overlap it starts after it instead (see freeAt)
      *   - Blocks that would start after the end time are removed */
     function schedule(selected) {
         let work = new Map();
         selected.forEach(x => work.set(x.i, (work.get(x.i) || 0) + x.minutes));
         let times = new Map();
         let overflow = 0;
-        let place = (i, ns, ne, removed, reason) => {
+        let place = (i, ns, ne, removed, reason, around = []) => {
             let minutes = work.get(i) || 0;
             let window = removed ? 0 : Math.max(ne - Math.max(ns, s), 0) / MINUTE;
             let over = Math.max(minutes - window, 0);
             overflow += over;
-            times.set(i, { ns, ne, removed, reason, window, over });
+            times.set(i, { ns, ne, removed, reason, window, over, around });
         };
 
         let cursor = s;
@@ -274,13 +279,28 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
             let moving = i.state == 'unlogged' || i.state == 'continuation';
             let minutes = work.get(i) || 0;
             if (!minutes && (moving || removeEmpty)) return place(i, i.bs, i.be, true, 'No tasks fit');
-            let ns = moving ? cursor : Math.max(i.bs, cursor);
+            let length = moving ? Math.max(minutes, MIN_BLOCK_MINUTES) * MINUTE : i.duration;
+            let free = freeAt(moving ? cursor : Math.max(i.bs, cursor), length);
+            let ns = free.at;
             if (ns >= e) return place(i, i.bs, i.be, true, 'Starts after the end time');
-            let ne = moving ? ns + Math.max(minutes, MIN_BLOCK_MINUTES) * MINUTE : ns + i.duration;
-            place(i, ns, Math.min(ne, e), false);
+            let ne = ns + length;
+            place(i, ns, Math.min(ne, e), false, undefined, free.around);
             cursor = Math.max(cursor, ne);
         });
         return { times, overflow };
+    }
+
+    /* The first time from `at` that a block of `length` ms fits without overlapping what's already on the calendar
+     * (only up to the end time, where it's cut). Returns { at, around: the texts of what it had to go after } */
+    function freeAt(at, length) {
+        let around = [];
+        for (let b of busyTimes) {
+            if (b.endAt <= at) continue;
+            if (b.startAt >= Math.min(at + length, e)) break;
+            at = b.endAt;
+            around.push(...b.texts);
+        }
+        return { at, around };
     }
 
     /* A block that's over and done with, or that starts after the end time: unchanged, as the last approved plan
@@ -327,8 +347,12 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
         let sourceRemoved = isContinuation && removedBlockKeys.has(i.splitFrom);
         let removed = time.removed;
         let reason = time.reason;
+        let around = (!removed && time.around.length) ? listText(time.around) : '';
         if (!removed && i.state == 'unlogged' && (time.ns != i.bs || time.ne != i.be)) {
-            reason = 'Nothing logged yet, so the whole block moves to after now, fit to its tasks';
+            reason = 'Nothing logged yet, so the whole block moves to after now, fit to its tasks'
+                + (around ? `, after ${around}` : '');
+        } else if (around && time.ns != i.bs) {
+            reason = `Moved to after ${around}, which is already on the calendar`;
         }
 
         // A continuation's tasks were hidden (or not) in the block it splits
@@ -373,7 +397,37 @@ export function proposePlan(blocks, { start, end, todoIDs = [], moveUnlogged = t
     }
 }
 
-function summarize(blocks, s, e) {
+/* The busy times inside the plan's window, cut to it, with ones that overlap or touch merged:
+ * [{ keys, texts, startAt, endAt }] by start */
+function mergeBusy(busy, s, e) {
+    let merged = [];
+    [...busy]
+        .map(b => ({ key: b.key, text: b.text, startAt: Math.max(+b.startAt, s), endAt: Math.min(+b.endAt, e) }))
+        .filter(b => b.endAt > b.startAt)
+        .sort((a, b) => a.startAt - b.startAt)
+        .forEach(b => {
+            let last = merged[merged.length - 1];
+            if (last && b.startAt <= last.endAt) {
+                last.endAt = Math.max(last.endAt, b.endAt);
+                last.keys.push(b.key);
+                if (b.text) last.texts.push(b.text);
+            } else {
+                merged.push({ keys: [b.key], texts: b.text ? [b.text] : [], startAt: b.startAt, endAt: b.endAt });
+            }
+        });
+    return merged;
+}
+
+/* "Tandu drill", "Tandu drill and Lunch", "Tandu drill, Lunch and 2 more" */
+function listText(texts) {
+    let unique = [...new Set(texts)];
+    if (unique.length == 0) return 'other events';
+    if (unique.length == 1) return unique[0];
+    if (unique.length == 2) return `${unique[0]} and ${unique[1]}`;
+    return `${unique[0]}, ${unique[1]} and ${unique.length - 2} more`;
+}
+
+function summarize(blocks, s, e, busyTimes = []) {
     // A split block's open tasks count before in the split block, and after in its continuation
     let inPlan = (t, side) => side == 'before' ? t.wasVisible : t.kept;
     let totals = side => {
@@ -392,9 +446,12 @@ function summarize(blocks, s, e) {
     let open = blocks.filter(b => !b.locked).flatMap(b => b.tasks).filter(t => !t.task.completedAt);
     let after = totals('after');
     let capacity = {
-        available: Math.max(e - s, 0) / MINUTE,
+        // The window's time, less what's already on the calendar
+        available: Math.max(e - s - busyTimes.reduce((total, b) => total + (b.endAt - b.startAt), 0), 0) / MINUTE,
         needed: open.reduce((total, t) => total + t.minutes, 0),
-        planned: after.minutes,
+        // Kept open work in the blocks this plan places (not ones that are over or start after the end time)
+        planned: blocks.filter(b => !b.locked && !b.after.removed).flatMap(b => b.tasks)
+            .filter(t => t.kept && !t.task.completedAt).reduce((total, t) => total + t.minutes, 0),
         over: blocks.reduce((total, b) => total + b.overMinutes, 0),
     };
 
