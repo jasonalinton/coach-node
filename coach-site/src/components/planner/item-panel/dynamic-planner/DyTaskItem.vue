@@ -126,7 +126,7 @@ function onStatusClick() {
 }
 
 function openTaskForm() {
-    this.appStore.setSelectedTask(this.iteration);
+    this.appStore.setSelectedTask(this.iteration, { saveEvent: this.saveEvent });
 }
 
 function openTodoForm() {

@@ -123,7 +123,7 @@ export default {
         },
         // TODO: open the new iteration form once it's designed (the current one for now)
         openIterationForm(item) {
-            this.appStore.setSelectedTask(item.task);
+            this.appStore.setSelectedTask(item.task, { saveEvent: () => saveBlockEvent(this.eventStore, item.block) });
         },
         timeRange(event) {
             return `${toNumberTimeString(event.startAt)} – ${toNumberTimeString(event.endAt)}`;

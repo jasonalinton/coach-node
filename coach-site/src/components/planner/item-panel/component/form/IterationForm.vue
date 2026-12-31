@@ -119,7 +119,10 @@ export default {
             universalStore: undefined,
             todoStore: undefined,
             appStore: undefined,
+            plannerStore: undefined,
             iteration_updated: undefined,
+            // The saved iteration a phantom task became, once the form has created it (see savedIteration)
+            created: undefined,
             confimDelete: false,
             timeframes: [
                 { id: TIMEFRAME.DAY, text: "Day" },
@@ -142,12 +145,17 @@ export default {
         let appStore = await import(`@/store/appStore`);
         this.appStore = appStore.useAppStore();
 
+        let plannerStore = await import(`@/store/plannerStore`);
+        this.plannerStore = plannerStore.usePlannerStore();
+
         this.initUpdatedIteration();
     },
     computed: {
         blurbs() {
             if (this.universalStore && this.iterationStore) {
-                let liveIteration = this.iterationStore.getIteration(this.iteration.id);
+                // A phantom task isn't on the server until the form creates it
+                let id = this.created ? this.created.id : this.iteration.id;
+                let liveIteration = (id > 0) ? this.iterationStore.getIteration(id) : undefined;
                 let blurbIds = liveIteration?.blurbIds || this.iteration.blurbIds || [];
                 return this.universalStore.getBlurbsWithID(blurbIds);
             }
@@ -161,6 +169,11 @@ export default {
                 return this.todoStore.getItem(this.todoID);
             }
             return undefined;
+        },
+        // The task's start, or for one without a time (a phantom task), the planner's day
+        startOrDay() {
+            if (this.iteration_updated.startAt) return new Date(this.iteration_updated.startAt);
+            return startOfDay(this.plannerStore?.selectedDate || new Date());
         },
         duration() {
             if (this.iteration_updated.startAt && this.iteration_updated.endAt) {
@@ -218,6 +231,7 @@ export default {
         updateBlurb,
         save,
         updateIteration,
+        savedIteration,
         openTodoForm,
         close,
     },
@@ -229,6 +243,7 @@ export default {
 }
 
 function initUpdatedIteration() {
+    this.created = undefined;
     this.iteration_updated = {
         id: this.iteration.id,
         text: this.iteration.text,
@@ -277,14 +292,14 @@ function addTime(minutes) {
 }
 
 function isAllDay() {
-    this.iteration_updated.startAt = startOfDay(new Date(this.iteration_updated.startAt));
-    this.iteration_updated.endAt = startOfDay(new Date(this.iteration_updated.startAt));
+    this.iteration_updated.startAt = startOfDay(this.startOrDay);
+    this.iteration_updated.endAt = startOfDay(this.startOrDay);
 
     this.save();
 }
 
 function toNextDay() {
-    let nextDay = addDay(new Date(this.iteration_updated.startAt));
+    let nextDay = addDay(this.startOrDay);
     this.iteration_updated.startAt = nextDay;
     this.iteration_updated.endAt = nextDay;
     this.updateIteration();
@@ -293,7 +308,7 @@ function toNextDay() {
 }
 
 function markAttempted() {
-    this.updateIteration(ITERATION_ACTION.ATTEMPT, new Date(this.iteration_updated.startAt));
+    this.updateIteration(ITERATION_ACTION.ATTEMPT, this.startOrDay);
 
     this.close();
 }
@@ -311,15 +326,19 @@ function markIncomplete() {
 }
 
 function deleteTask() {
-    this.iterationStore.deleteIteration(this.iteration_updated.id);
+    // A phantom task isn't saved, so there's nothing to delete
+    let id = this.created ? this.created.id : this.iteration_updated.id;
+    if (id > 0) this.iterationStore.deleteIteration(id);
 
     this.close();
 }
 
-function addBlurb(blurb) {
+async function addBlurb(blurb) {
     if (blurb.text.trim() != "") {
         blurb.idType = BLURBTYPE.BLURB;
-        return this.iterationStore.addBlurb(this.iteration.id, blurb);
+        let iteration = await this.savedIteration();
+        if (!iteration) return;
+        return this.iterationStore.addBlurb(iteration.id, blurb);
     }
 }
 
@@ -339,13 +358,48 @@ function save() {
     this.close();
 }
 
-// Saves the form's edits and, optionally, a status change in one request
-function updateIteration(action, actionAt) {
+// Saves the form's edits and, optionally, a status change in one request. A phantom task is created first
+async function updateIteration(action, actionAt) {
+    let iteration = await this.savedIteration();
+    if (!iteration) return;
     let updated = this.iteration_updated;
-    let text = updated.text.trim() || this.iteration.text;
+    let text = (updated.text || '').trim() || iteration.text;
 
-    return this.iterationStore.updateIteration(updated.id, text, updated.points,
+    return this.iterationStore.updateIteration(iteration.id, text, updated.points,
         updated.startAt, updated.endAt, updated.idTimeframe, action, actionAt);
+}
+
+/* Resolves to the saved iteration the form edits. A phantom task (negative ID: a routine todo's task that only
+ * exists client-side) is created first, as an iteration of its repeat on the planner's day, in its block when the
+ * form was given one (selectedTaskContext.saveEvent), the same as checking it off does. Fields the form leaves empty
+ * take the new iteration's, so the update after doesn't clear them. Resolves to undefined if it couldn't be created */
+async function savedIteration() {
+    if (this.iteration.id > 0) return this.iteration;
+    if (this.created) return this.created;
+
+    let updated = this.iteration_updated;
+    let idTodo = this.todoID;
+    let idRepeat = this.iteration.repeatID;
+    if (idTodo == null || idRepeat == null) throw new Error("Can't save this task: it isn't tied to a todo's repeat");
+
+    let context = this.appStore ? this.appStore.itemPanel.todo.selectedTaskContext : undefined;
+    let event = (context && context.saveEvent) ? await context.saveEvent() : undefined;
+    let day = startOfDay(this.plannerStore?.selectedDate || new Date());
+    let startAt = updated.startAt || day;
+    let endAt = updated.endAt || startAt;
+    let text = (updated.text || '').trim() || this.iteration.text || (this.todo ? this.todo.text : undefined);
+
+    let iterations = await this.iterationStore.addIterationsToSchedule(idTodo, { idRepeat }, text,
+        updated.points ?? this.iteration.points,
+        [{ startAt: new Date(startAt).toJSON(), endAt: new Date(endAt).toJSON(), idEvent: (event && event.id > 0) ? event.id : undefined }]);
+    let saved = iterations && iterations[0];
+    if (!saved) return undefined;
+
+    this.created = saved;
+    if (!updated.startAt) updated.startAt = saved.startAt;
+    if (!updated.endAt) updated.endAt = saved.endAt;
+    if (updated.idTimeframe == null) updated.idTimeframe = saved.idTimeframe;
+    return saved;
 }
 
 function openTodoForm() {

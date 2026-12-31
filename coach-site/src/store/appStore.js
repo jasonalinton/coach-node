@@ -60,6 +60,9 @@ export const useAppStore = defineStore('app', {
             },
             todo: {
                 selectedTask: undefined,
+                // For a phantom (unsaved) selected task: { saveEvent } resolving to its block's saved event, so the
+                // task is created in its block when the form saves it (see IterationForm)
+                selectedTaskContext: undefined,
                 showRepeat: true,
                 showTimeline: false,
                 showRecommended: true,
@@ -335,9 +338,10 @@ export const useAppStore = defineStore('app', {
                 this.itemPanel.event.event = eevent;
             }
         },
-        setSelectedTask(task) {
+        setSelectedTask(task, context) {
             this.itemPanel.selected = "todo";
             this.itemPanel.todo.selectedTask = task;
+            this.itemPanel.todo.selectedTaskContext = context;
         },
         toggleTabBar() {
             this.isTabBarShown = !this.isTabBarShown;
