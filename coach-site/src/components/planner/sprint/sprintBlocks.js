@@ -94,3 +94,85 @@ export function layOutLanes(items) {
     if (group.length > 0) finish();
     return sorted;
 }
+
+/* ---- Moving and resizing blocks ---- */
+
+export const STEP_MINUTES = 15;
+// How close (in minutes) a drag has to come to a recommended start, or a resize to a stop, to catch on it
+const CATCH_MINUTES = 30;
+const RESIZE_CATCH_MINUTES = 10;
+
+export function minuteOfDay(date) {
+    return date.getHours() * 60 + date.getMinutes();
+}
+
+export function atMinute(day, minutes) {
+    let date = startOfDay(day);
+    date.setMinutes(minutes);
+    return date;
+}
+
+export function roundToStep(minutes) {
+    return Math.round(minutes / STEP_MINUTES) * STEP_MINUTES;
+}
+
+/* The routine's estimate: the time you usually get per block, i.e. the average length of its recommended times.
+ * Undefined when it has none */
+export function routineEstimate(repeats) {
+    let lengths = repeats.filter(repeat => repeat.startTime && repeat.endTime)
+        .map(repeat => minutesBetween(atTime(new Date(), repeat.startTime), atTime(new Date(), repeat.endTime)))
+        .filter(minutes => minutes > 0);
+    if (lengths.length == 0) return undefined;
+    return Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length);
+}
+
+/* Where a dragged block lands on the day, by the first rule that applies:
+ *  1. a recommended slot of the routine that day (the pointer is in it, or the start is near its start): its start and length
+ *  2. the routine's estimate: that length, the start on the nearest quarter hour
+ *  3. its own length, the start on the nearest quarter hour
+ * slots: [{ start, end }] that day. Returns { start, end, source: 'recommended' | 'estimate' | 'steps', slot } */
+export function snapMove({ day, rawStartMinute, pointerMinute, lengthMinutes, slots, estimate }) {
+    let slot = slots.find(s => pointerMinute >= minuteOfDay(s.start) && pointerMinute < minuteOfDay(s.end))
+        || slots.find(s => Math.abs(rawStartMinute - minuteOfDay(s.start)) <= CATCH_MINUTES);
+    if (slot) return { start: slot.start, end: slot.end, source: 'recommended', slot };
+    let source = estimate ? 'estimate' : 'steps';
+    let length = estimate || lengthMinutes;
+    let start = Math.min(Math.max(roundToStep(rawStartMinute), 0), 24 * 60 - length);
+    return { start: atMinute(day, start), end: atMinute(day, start + length), source };
+}
+
+/* Where a block's bottom edge lands when it's pulled to rawEndMinute: it catches on the stops (the planned length,
+ * the recommended end, the estimate) when near one, otherwise moves in quarter hours. Never shorter than a step.
+ * stops: [{ minute, source: 'plan' | 'recommended' | 'estimate' }]. Returns { end, source } */
+export function snapResize({ day, startMinute, rawEndMinute, stops }) {
+    let min = startMinute + STEP_MINUTES;
+    let stop = stops.filter(s => s.minute >= min && s.minute <= 24 * 60)
+        .map(s => ({ ...s, distance: Math.abs(s.minute - rawEndMinute) }))
+        .filter(s => s.distance <= RESIZE_CATCH_MINUTES)
+        .sort((a, b) => a.distance - b.distance)[0];
+    if (stop) return { end: atMinute(day, stop.minute), source: stop.source };
+    let end = Math.min(Math.max(roundToStep(rawEndMinute), min), 24 * 60);
+    return { end: atMinute(day, end), source: 'steps' };
+}
+
+/* Which of a block's tasks fit in its minutes, in order: [{ ...row, fits }] */
+export function fitRows(rows, blockMinutes) {
+    let used = 0;
+    return rows.map(row => {
+        used += row.minutes;
+        return { ...row, fits: used <= blockMinutes };
+    });
+}
+
+/* "Sat 3–6 PM" / "Mon 7:30–9:15 AM" / "Sun 11 AM–1 PM" */
+export function rangeText(start, end, withDay = true) {
+    let part = (date, withMeridiem) => {
+        let h = date.getHours() % 12 || 12;
+        let m = date.getMinutes();
+        let text = m ? `${h}:${String(m).padStart(2, '0')}` : `${h}`;
+        return withMeridiem ? `${text} ${date.getHours() < 12 ? 'AM' : 'PM'}` : text;
+    };
+    let sameHalf = (start.getHours() < 12) == (end.getHours() < 12);
+    let day = withDay ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][start.getDay()]} ` : '';
+    return `${day}${part(start, !sameHalf)}–${part(end, true)}`;
+}

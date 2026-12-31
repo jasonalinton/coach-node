@@ -1,5 +1,5 @@
 <template>
-    <div class="sprint-view d-flex flex-column h-100">
+    <div class="sprint-view d-flex flex-column h-100" ref="view">
         <!-- Header -->
         <div class="head d-flex flex-row align-items-center">
             <span class="page-title">Sprint</span>
@@ -24,6 +24,7 @@
         <div class="filters d-flex flex-row align-items-center">
             <label class="check"><input type="checkbox" v-model="showEmpty"/> Empty blocks</label>
             <label class="check"><input type="checkbox" v-model="showEvents"/> Events</label>
+            <button v-if="isNarrow" type="button" class="btn-outline small" :class="{ active: sideOpen }" @click="sideOpen = !sideOpen">Time by routine</button>
             <div class="legend ms-auto d-flex flex-row">
                 <span class="key scheduled">Scheduled</span>
                 <span class="key empty">Empty</span>
@@ -32,18 +33,18 @@
             </div>
         </div>
 
-        <div class="main d-flex flex-row">
+        <div class="main d-flex flex-row position-relative">
             <!-- Week grid -->
-            <div class="grid-scroll" ref="grid" @scroll="closePopover">
-                <div class="grid" :style="{ 'min-width': `${56 + days.length * 92}px` }">
-                    <div class="day-heads d-flex flex-row">
+            <div class="grid-scroll" ref="grid">
+                <div class="grid" :style="{ 'min-width': `${56 + days.length * 84}px` }">
+                    <div class="day-heads d-flex flex-row" ref="dayHeads">
                         <div class="hour-gutter"></div>
                         <div v-for="column in columns" :key="column.key" class="day-head d-flex flex-column" :class="{ today: column.isToday }">
                             <span class="dow">{{ column.dow }}</span>
                             <span class="date">{{ column.date }}</span>
                         </div>
                     </div>
-                    <div class="body d-flex flex-row" :style="{ height: `${hourCount * hourHeight}px` }">
+                    <div class="body d-flex flex-row" ref="body" :class="{ dragging: drag && drag.started }" :style="{ height: `${hourCount * hourHeight}px` }">
                         <div class="hour-gutter position-relative">
                             <span v-for="(hour, index) in hourLabels" :key="hour.value" class="hour-label"
                                   :style="{ top: `${index * hourHeight - 6}px` }">{{ index == 0 ? '' : hour.text }}</span>
@@ -51,33 +52,63 @@
                         <div v-for="column in columns" :key="column.key" class="day-column position-relative" :class="{ past: column.isPast }">
                             <div v-for="n in hourCount" :key="n" class="hour-line" :style="{ top: `${n * hourHeight}px` }"></div>
                             <div v-if="column.nowTop != null" class="now-line" :style="{ top: `${column.nowTop}px` }"></div>
-                            <button v-for="item in column.items" :key="item.key" type="button"
-                                    class="block" :class="[item.kind, { skipped: item.isSkipped, selected: isSelected(item) }]"
+                            <!-- While dragging: the routine's recommended slots across the range -->
+                            <div v-for="slot in (dragSlots[column.key] || [])" :key="+slot.start" class="rec-slot" :style="spanStyle(slot.start, slot.end)">
+                                <span>Recommended</span>
+                            </div>
+                            <button v-for="item in column.items" :key="item.key" type="button" :data-key="item.key"
+                                    class="block" :class="[item.kind, sizeClass(item), { skipped: item.isSkipped, selected: isSelected(item), draggable: canDrag(item), 'drag-source': isDragSource(item) }]"
                                     :style="blockStyle(item)" :title="`${item.title} · ${item.timeText}`"
-                                    @click="onBlockClick(item, $event)">
+                                    @mousedown="onBlockMousedown(item, $event)" @click="onBlockClick(item, $event)">
                                 <span class="block-title">{{ item.title }}</span>
-                                <span class="block-sub">{{ item.sub }}</span>
+                                <span class="block-sub">{{ isDragSource(item) ? `was ${item.rangeText}` : item.sub }}</span>
+                                <span v-if="canDrag(item)" class="resize-handle" title="Drag to resize" @mousedown.stop="onResizeMousedown(item, $event)" @click.stop></span>
                             </button>
+                            <!-- Where the dragged block would land, what's over the plan, and why it lands there -->
+                            <template v-if="dragPreview && dragPreview.dayKey == column.key">
+                                <div class="block ghost" :class="[drag.item.kind, sizeClass(dragPreview)]" :style="ghostStyle">
+                                    <span class="block-title">{{ drag.item.title }}</span>
+                                    <span class="block-sub">{{ dragPreview.rangeText }}</span>
+                                </div>
+                                <div v-if="dragPreview.overMinutes > 0" class="over-area" :style="spanStyle(dragPreview.end, dragPreview.planEnd)">
+                                    <span>{{ formatMinutes(dragPreview.overMinutes) }} over</span>
+                                </div>
+                                <div class="drag-tag" :class="{ 'from-right': column.index >= days.length - 2 }" :style="{ top: `${dragPreview.tagTop}px` }">
+                                    <span class="tag-label">{{ dragPreview.label }}</span>
+                                    <span class="tag-note" :class="{ warn: dragPreview.overMinutes > 0 }">{{ dragPreview.note }}</span>
+                                </div>
+                            </template>
                         </div>
                     </div>
                 </div>
 
-                <SprintBlockPopover v-if="popoverItem" :key="popoverItem.key"
+                <SprintBlockPopover v-if="popoverItem" :key="`${popoverItem.key}-${+popoverItem.start}-${+popoverItem.end}`"
                                     :style="{ left: `${popover.left}px`, top: `${popover.top}px` }"
                                     :title="`${popoverItem.title} · ${popoverItem.dayText}`" :color="popoverItem.color"
                                     :day="popoverItem.day" :recommended="popoverItem.recommended"
                                     :queued="queue[popoverItem.key]" :isSkipped="!!skipped[popoverItem.key]"
                                     :candidates="popoverCandidates" :fixedMinutes="popoverItem.fixedMinutes" :fixedCount="popoverItem.fixedCount"
-                                    :hasTypes="popoverItem.hasTypes"
+                                    :hasTypes="popoverItem.hasTypes" :timeSource="popoverItem.timeSource"
+                                    :current="{ start: popoverItem.start, end: popoverItem.end }"
                                     @close="closePopover" @schedule="queueBlock(popoverItem, $event)" @planNow="planNow(popoverItem, $event)"
-                                    @skip="skip(popoverItem)" @unskip="unskip(popoverItem)" @unqueue="unqueue(popoverItem)"/>
+                                    @skip="skip(popoverItem)" @unskip="unskip(popoverItem)" @unqueue="unqueue(popoverItem)"
+                                    @useRecommended="useRecommended(popoverItem)"/>
+
+                <SprintOverflowPopover v-if="overflowItem" :key="overflowItem.key"
+                                       :style="{ left: `${overflow.left}px`, top: `${overflow.top}px` }"
+                                       :title="`${overflowItem.title} · ${overflowItem.dayText} · ${overflowItem.timeOnlyText}`" :color="overflowItem.color"
+                                       :planMinutes="overflowItem.planMinutes" :blockMinutes="overflowItem.minutes" :rows="overflowRows"
+                                       :nextBlock="overflowNextBlock" :planRangeText="overflowPlanRange" :isBusy="isMoving"
+                                       @close="closeOverflow" @moveLeftovers="moveLeftovers(overflowItem)"
+                                       @backToPlan="backToPlan(overflowItem)" @replan="replan(overflowItem)"/>
             </div>
 
             <!-- Side: the breakdown, or a block's panel -->
-            <div class="side d-flex flex-column">
+            <div v-if="!isNarrow || sideOpen || docked" class="side d-flex flex-column" :class="{ drawer: isNarrow }">
+                <button v-if="isNarrow && !docked" type="button" class="link align-self-end" @click="sideOpen = false">Close</button>
                 <template v-if="docked">
                     <div class="d-flex flex-row align-items-center">
-                        <button type="button" class="link" @click="docked = null">‹ Back to breakdown</button>
+                        <button type="button" class="link" @click="docked = null">{{ isNarrow ? '× Close' : '‹ Back to breakdown' }}</button>
                     </div>
                     <div class="docked">
                         <BlockEventPanel :key="docked.key" :_event="docked.event" :startPlanning="docked.startPlanning"/>
@@ -96,21 +127,27 @@
 import date from 'date-and-time';
 import SprintBlockPopover from './SprintBlockPopover.vue';
 import SprintBreakdown from './SprintBreakdown.vue';
+import SprintOverflowPopover from './SprintOverflowPopover.vue';
 import BlockEventPanel from '../item-panel/event/BlockEventPanel.vue';
 import { getTodosInOrder } from '../item-panel/dynamic-planner/todosInOrder';
-import { getBlockCandidates, blockTodoTypes, fixedTodoMinutes, dynamicFill, todoIDOf } from '../item-panel/event/blockCandidates';
-import { routineColor, isBlockRoutine, repeatIsOnDay, repeatTimes, atTime, toTimeInput, minutesBetween, formatMinutes, layOutLanes } from './sprintBlocks';
+import { getBlockCandidates, blockTodoTypes, fixedTodoMinutes, dynamicFill, todoIDOf, DEFAULT_TIME_ESTIMATE_MINUTES } from '../item-panel/event/blockCandidates';
+import { routineColor, isBlockRoutine, repeatIsOnDay, repeatTimes, atTime, toTimeInput, minutesBetween, formatMinutes, layOutLanes,
+    minuteOfDay, routineEstimate, snapMove, snapResize, fitRows, rangeText } from './sprintBlocks';
 import { EVENTTYPE } from '../../../model/constants';
 import { firstDayOfWeek, addDay, startOfDay, endOfDay, toShortTimeString, toShortWeekdayString } from '../../../../utility/timeUtility';
 
 const EVENT_COLOR = { main: '#9AA1AA', tint: '#F1F3F5', text: '#4B5563' };
+// A half-hour block is 28px at this, room for one line
+const MIN_HOUR_HEIGHT = 56;
+// Blocks shorter than this show their name and time on one line
+const TWO_LINE_HEIGHT = 38;
 
 /* Sprint planning: the week's (or two weeks') blocks. Each block routine's recommended times are its blocks: scheduled
  * when the block event exists, otherwise empty. Click an empty block to queue it (with how it's planned), then
  * Schedule N blocks saves the queue in one request. Plan tasks now and scheduled blocks open the block's panel here */
 export default {
     name: 'SprintView',
-    components: { SprintBlockPopover, SprintBreakdown, BlockEventPanel },
+    components: { SprintBlockPopover, SprintBreakdown, SprintOverflowPopover, BlockEventPanel },
     data: function() {
         return {
             appStore: undefined,
@@ -127,11 +164,24 @@ export default {
             queue: {},
             // Empty blocks skipped this sprint, by block key
             skipped: {},
+            // Empty blocks dragged to another time (not saved until scheduled), by block key: { start, end, source }
+            moved: {},
+            // The block being dragged: { mode: 'move' | 'resize', item, x, y, grabOffset, started, preview }
+            drag: null,
+            // A click right after a drag is the drop, not a click
+            suppressClick: false,
+            // The planned block dropped shorter than its plan, whose choices are shown: { key, left, top }
+            overflow: { key: null, left: 0, top: 0 },
+            isMoving: false,
             priority: { todoIDs: [], labels: {} },
             popover: { key: null, left: 0, top: 0 },
             // The block whose panel is shown in the side: { key, event, startPlanning }
             docked: null,
-            hourHeight: 32,
+            // The grid's visible height, so the hours can stretch to fill it
+            gridHeight: 0,
+            // Too narrow for the week and the side panel together: the side panel opens as a drawer
+            isNarrow: false,
+            sideOpen: false,
             isScheduling: false,
             isRepeating: false,
             notice: '',
@@ -149,9 +199,20 @@ export default {
         this.loadRange();
         this.priority = await getTodosInOrder(this.goalStore);
     },
+    mounted() {
+        // The hours fill the grid's height; when there are too many to fit at a readable size, the grid scrolls
+        this.resizeObserver = new ResizeObserver(() => this.measureGrid());
+        this.resizeObserver.observe(this.$refs.grid);
+        this.resizeObserver.observe(this.$refs.view);
+        this.measureGrid();
+    },
     unmounted() {
+        this.resizeObserver?.disconnect();
         document.removeEventListener('mousedown', this.closePopover);
+        document.removeEventListener('mousedown', this.closeOverflow);
         document.removeEventListener('keydown', this.onKeydown);
+        document.removeEventListener('mousemove', this.onDragMove);
+        document.removeEventListener('mouseup', this.onDragEnd);
     },
     computed: {
         now() {
@@ -208,9 +269,11 @@ export default {
                         return;
                     }
                     let queued = this.queue[key];
-                    let times = queued || recommended;
+                    let times = queued || this.moved[key] || recommended;
                     items.push({
-                        key, day, routine, repeat, recommended,
+                        key, routine, repeat, recommended,
+                        day: startOfDay(times.start),
+                        timeSource: this.sourceText(times.source, routine),
                         kind: queued ? 'queued' : 'empty',
                         isSkipped: !!this.skipped[key],
                         start: times.start, end: times.end,
@@ -254,6 +317,11 @@ export default {
         hourCount() {
             return this.hourRange.last - this.hourRange.first;
         },
+        /* Pixels per hour: enough to fill the grid, but never so few that a half-hour block can't show its name */
+        hourHeight() {
+            let fill = this.gridHeight > 0 ? Math.floor(this.gridHeight / this.hourCount) : 0;
+            return Math.max(MIN_HOUR_HEIGHT, fill);
+        },
         hourLabels() {
             return Array.from({ length: this.hourCount }, (x, i) => {
                 let hour = this.hourRange.first + i;
@@ -263,13 +331,13 @@ export default {
         },
         columns() {
             let today = startOfDay(this.now).toDateString();
-            return this.days.map(day => {
+            return this.days.map((day, index) => {
                 let dayKey = day.toDateString();
                 let items = layOutLanes(this.shownItems.filter(item => item.day.toDateString() == dayKey));
                 let isToday = dayKey == today;
                 let nowMinutes = (this.now.getHours() - this.hourRange.first) * 60 + this.now.getMinutes();
                 return {
-                    key: dayKey, items, isToday,
+                    key: dayKey, index, items, isToday,
                     isPast: +day < +startOfDay(this.now),
                     dow: date.format(day, 'ddd'),
                     date: date.format(day, 'D'),
@@ -297,6 +365,71 @@ export default {
         },
         popoverCandidates() {
             return this.popoverItem ? this.candidatesFor(this.popoverItem) : [];
+        },
+        /* The dragged routine's recommended slots, by day key */
+        dragSlots() {
+            if (!this.drag || !this.drag.started) return {};
+            let slots = {};
+            this.days.forEach(day => { slots[day.toDateString()] = this.slotsFor(this.drag.item.routine, day).filter(slot => +slot.end > +this.now); });
+            return slots;
+        },
+        /* Where the dragged block would land, with the tag that says why */
+        dragPreview() {
+            let preview = this.drag?.preview;
+            if (!preview) return null;
+            let item = this.drag.item;
+            let minutes = minutesBetween(preview.start, preview.end);
+            let range = rangeText(preview.start, preview.end);
+            let rows = item.planRows || [];
+            let overMinutes = rows.length > 0 ? Math.max(item.planMinutes - minutes, 0) : 0;
+            let label, note;
+            if (this.drag.mode == 'move') {
+                label = preview.source == 'recommended' ? `Recommended · ${range}`
+                    : preview.source == 'estimate' ? `Estimate · ${formatMinutes(minutes)} · ${range}` : `15-min steps · ${range}`;
+                // Only tasks on the event move; the routine's todos are the routine's on whatever day the block is
+                let taskCount = rows.filter(row => row.isMapped && !row.isDone).length;
+                note = item.kind == 'scheduled' && taskCount > 0
+                    ? `${taskCount} ${taskCount == 1 ? 'task moves' : 'tasks move'} with it · ${overMinutes > 0 ? `${formatMinutes(overMinutes)} over the plan` : `${formatMinutes(minutes - item.planMinutes)} to spare`}`
+                    : preview.source == 'estimate' ? 'your usual length' : preview.source == 'steps' ? 'keeps its length' : 'snaps here first';
+            } else {
+                label = `${range} · ${overMinutes > 0 ? `${formatMinutes(overMinutes)} over the plan` : formatMinutes(minutes)}`;
+                let wontFit = fitRows(rows, minutes).filter(row => !row.fits);
+                let first = wontFit[0];
+                note = first ? `${first.text} (${formatMinutes(first.minutes)})${wontFit.length > 1 ? ` and ${wontFit.length - 1} more` : ''} won’t fit`
+                    : { plan: 'fits the plan exactly', recommended: 'the recommended end', estimate: 'snapped to your usual length', steps: '15-minute steps' }[preview.source];
+            }
+            let bottom = this.topOf(preview.end);
+            let planEnd = new Date(+preview.start + item.planMinutes * 60000);
+            return {
+                ...preview, label, note, overMinutes, planEnd,
+                rangeText: range,
+                dayKey: preview.start.toDateString(),
+                tagTop: (overMinutes > 0 ? this.topOf(planEnd) : bottom) + 4,
+            };
+        },
+        ghostStyle() {
+            let preview = this.dragPreview;
+            let color = this.drag.item.color;
+            return { ...this.spanStyle(preview.start, preview.end), '--main': color.main, '--tint': color.tint, '--text': color.text };
+        },
+        overflowItem() {
+            return this.overflow.key ? this.allItems.find(item => item.key == this.overflow.key && item.kind == 'scheduled') : undefined;
+        },
+        overflowRows() {
+            return this.overflowItem ? fitRows(this.overflowItem.planRows, this.overflowItem.minutes) : [];
+        },
+        /* The routine's next scheduled block after this one, for the tasks that no longer fit */
+        overflowNextBlock() {
+            let item = this.overflowItem;
+            if (!item || !item.routine) return undefined;
+            let next = this.allItems.filter(other => other.kind == 'scheduled' && other.routine?.id == item.routine.id && +other.start > +item.start)
+                .sort((a, b) => +a.start - +b.start)[0];
+            if (!next) return undefined;
+            return { idEvent: next.event.id, label: `${date.format(next.start, 'ddd')}’s ${item.routine.text} block` };
+        },
+        overflowPlanRange() {
+            let item = this.overflowItem;
+            return item ? rangeText(item.start, new Date(+item.start + item.planMinutes * 60000), false) : '';
         },
     },
     methods: {
@@ -328,12 +461,42 @@ export default {
             };
         },
         scheduledItem(event, routine, repeat, day) {
+            let planRows = this.planRowsOf(event, routine, repeat);
             return {
                 key: `event-${event.id}`, kind: 'scheduled', event, routine, repeat, day,
                 start: new Date(event.startAt), end: new Date(event.endAt),
                 ...this.routineFacts(routine, repeat),
                 title: event.text || routine?.text || 'Block',
+                planRows,
+                planMinutes: planRows.reduce((sum, row) => sum + row.minutes, 0),
             };
+        },
+        /* A scheduled block's plan, in order: the routine's todos, then the tasks planned from its types.
+         * [{ key, text, minutes, isDone, isMapped (its task is on the event, so it moves with it), idIteration (tasks from types
+         * only, the ones that can move to another block) }] */
+        planRowsOf(event, routine, repeat) {
+            let fixedIDs = routine?.todoIDs || [];
+            let mapped = (event.iterations || []).map(iteration => this.iterationStore.getLoadedIterationsWithIDs([iteration.id])[0] || iteration);
+            let fixed = fixedIDs.map(idTodo => {
+                let todo = this.todoStore.getItem(idTodo);
+                if (!todo) return undefined;
+                let repeat_Todo = (todo.repeats || []).find(r => r.routineRepeatID == repeat?.id);
+                let task = mapped.find(iteration => todoIDOf(iteration) == idTodo);
+                return { key: `todo-${idTodo}`, text: todo.text, isDone: !!task?.completedAt, isMapped: !!task,
+                    minutes: repeat_Todo?.timeEstimate || todo.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES };
+            }).filter(row => row);
+            let fromTypes = mapped.filter(iteration => !fixedIDs.includes(todoIDOf(iteration))).map(iteration => {
+                let todo = this.todoStore.getItem(todoIDOf(iteration));
+                return { key: `iteration-${iteration.id}`, idIteration: iteration.id, isMapped: true, text: iteration.text || todo?.text || 'Task',
+                    isDone: !!iteration.completedAt, minutes: todo?.timeEstimate || DEFAULT_TIME_ESTIMATE_MINUTES };
+            });
+            return [...fixed, ...fromTypes];
+        },
+        sourceText(source, routine) {
+            if (source == 'estimate') return `estimate · your usual ${formatMinutes(this.estimateFor(routine) || 0)}`;
+            if (source == 'steps') return 'moved in 15-minute steps';
+            if (source == 'recommended') return 'a recommended time that day';
+            return '';
         },
         /* Adds what every block shows: its color, time and second line */
         decorate(item) {
@@ -341,7 +504,8 @@ export default {
             let timeText = `${toShortTimeString(item.start)} – ${toShortTimeString(item.end)}`;
             let sub;
             if (item.kind == 'scheduled') {
-                let count = (item.event.iterations || []).length;
+                // Everything in the block, as its panel lists it: the routine's todos and the tasks planned from types
+                let count = item.planRows.length;
                 sub = count > 0 ? `${count} ${count == 1 ? 'task' : 'tasks'} · ${formatMinutes(minutes)}`
                     : item.hasTypes ? `Not planned · ${formatMinutes(minutes)}` : formatMinutes(minutes);
             } else if (item.kind == 'queued') {
@@ -353,10 +517,25 @@ export default {
                 sub = timeText;
             }
             return {
-                ...item, sub, timeText,
+                ...item, sub, timeText, minutes,
+                rangeText: rangeText(item.start, item.end),
+                timeOnlyText: rangeText(item.start, item.end, false),
                 color: item.color || this.colorOf(item.routine),
                 dayText: toShortWeekdayString(item.day, true),
             };
+        },
+        measureGrid() {
+            let grid = this.$refs.grid;
+            if (!grid) return;
+            this.gridHeight = Math.max(grid.clientHeight - (this.$refs.dayHeads?.offsetHeight || 0) - 8, 0);
+            // The week needs about 56 + 7 × 84px; next to a 300px side panel that's ~1000px
+            this.isNarrow = (this.$refs.view?.clientWidth || 0) < 1000;
+        },
+        /* Short blocks put their name and time on one line, and the shortest drop the time */
+        sizeClass(item) {
+            let height = minutesBetween(item.start, item.end) / 60 * this.hourHeight;
+            if (height < 22) return 'tiny';
+            return height < TWO_LINE_HEIGHT ? 'one-line' : '';
         },
         blockStyle(item) {
             let top = ((item.start.getHours() - this.hourRange.first) * 60 + item.start.getMinutes()) / 60 * this.hourHeight;
@@ -373,7 +552,7 @@ export default {
             return item.key == this.popover.key || (this.docked && this.docked.key == item.key);
         },
         onBlockClick(item, ev) {
-            if (item.kind == 'event') return;
+            if (item.kind == 'event' || this.suppressClick) return;
             if (item.kind == 'scheduled') {
                 this.closePopover();
                 this.docked = { key: item.key, event: item.event, startPlanning: false };
@@ -381,7 +560,8 @@ export default {
             }
             this.openPopover(item, ev.currentTarget);
         },
-        openPopover(item, element) {
+        /* Where a popover beside the block's element goes, in the grid's scrolled coordinates */
+        anchorTo(element) {
             let grid = this.$refs.grid;
             let gridRect = grid.getBoundingClientRect();
             let rect = element.getBoundingClientRect();
@@ -389,7 +569,11 @@ export default {
             let left = rect.right - gridRect.left + grid.scrollLeft + 8;
             if (left + width > grid.scrollLeft + grid.clientWidth) left = Math.max(grid.scrollLeft, rect.left - gridRect.left + grid.scrollLeft - width);
             let top = Math.max(grid.scrollTop, rect.top - gridRect.top + grid.scrollTop - 8);
-            this.popover = { key: item.key, left, top };
+            return { left, top };
+        },
+        openPopover(item, element) {
+            this.closeOverflow();
+            this.popover = { key: item.key, ...this.anchorTo(element) };
             document.addEventListener('mousedown', this.closePopover);
             document.addEventListener('keydown', this.onKeydown);
         },
@@ -400,7 +584,9 @@ export default {
             document.removeEventListener('keydown', this.onKeydown);
         },
         onKeydown(e) {
-            if (e.key == 'Escape') this.closePopover();
+            if (e.key != 'Escape') return;
+            this.closePopover();
+            this.closeOverflow();
         },
         /* The block's candidates, without todos already going in another block that day (queued, or mapped to a
          * scheduled block), so one task isn't planned into two blocks */
@@ -420,7 +606,9 @@ export default {
                 day: item.day, priority: this.priority, excludeTodoIDs: exclude });
         },
         queueBlock(item, { start, end, plan, tasks }) {
-            this.queue = { ...this.queue, [item.key]: { start, end, plan, tasks, repeat: item.repeat, routine: item.routine } };
+            // A time typed in the popover has no snap source; one from a drag keeps it
+            let source = (+start == +item.start && +end == +item.end) ? (this.queue[item.key] || this.moved[item.key])?.source : undefined;
+            this.queue = { ...this.queue, [item.key]: { start, end, plan, tasks, source, repeat: item.repeat, routine: item.routine } };
             this.unskip(item);
             this.closePopover();
         },
@@ -429,6 +617,164 @@ export default {
             delete queue[item.key];
             this.queue = queue;
             this.closePopover();
+        },
+        /* Back to the block's recommended time (and day) */
+        useRecommended(item) {
+            let moved = { ...this.moved };
+            delete moved[item.key];
+            this.moved = moved;
+            let queued = this.queue[item.key];
+            if (queued) this.queue = { ...this.queue, [item.key]: { ...queued, start: item.recommended.start, end: item.recommended.end, source: undefined } };
+        },
+
+        /* ---- Moving and resizing ---- */
+        canDrag(item) {
+            return ['empty', 'queued', 'scheduled'].includes(item.kind) && !item.isSkipped && !this.isBusy && !this.isMoving;
+        },
+        isDragSource(item) {
+            return !!this.drag?.started && this.drag.item.key == item.key;
+        },
+        topOf(time) {
+            return ((time.getHours() - this.hourRange.first) * 60 + time.getMinutes()) / 60 * this.hourHeight;
+        },
+        spanStyle(start, end) {
+            return { top: `${this.topOf(start)}px`, height: `${Math.max(minutesBetween(start, end) / 60 * this.hourHeight, 14) - 2}px` };
+        },
+        /* The routine's recommended slots on the day */
+        slotsFor(routine, day) {
+            if (!routine) return [];
+            return this.blockRepeats.filter(repeat => repeat.idRoutine == routine.id && repeatIsOnDay(repeat, day)).map(repeat => repeatTimes(repeat, day));
+        },
+        estimateFor(routine) {
+            return routine ? routineEstimate(this.blockRepeats.filter(repeat => repeat.idRoutine == routine.id)) : undefined;
+        },
+        /* The day and minute of day under the pointer */
+        pointerAt(e) {
+            let rect = this.$refs.body.getBoundingClientRect();
+            let columnWidth = (rect.width - 56) / this.days.length;
+            let index = Math.min(Math.max(Math.floor((e.clientX - rect.left - 56) / columnWidth), 0), this.days.length - 1);
+            let minute = this.hourRange.first * 60 + (e.clientY - rect.top) / this.hourHeight * 60;
+            minute = Math.min(Math.max(minute, this.hourRange.first * 60), this.hourRange.last * 60);
+            return { day: this.days[index], minute };
+        },
+        startDrag(mode, item, e) {
+            if (e.button != 0 || !this.canDrag(item)) return;
+            e.preventDefault();
+            let { minute } = this.pointerAt(e);
+            this.drag = { mode, item, x: e.clientX, y: e.clientY, grabOffset: minute - minuteOfDay(item.start), started: false, preview: null };
+            document.addEventListener('mousemove', this.onDragMove);
+            document.addEventListener('mouseup', this.onDragEnd);
+        },
+        onBlockMousedown(item, e) {
+            this.startDrag('move', item, e);
+        },
+        onResizeMousedown(item, e) {
+            this.startDrag('resize', item, e);
+        },
+        onDragMove(e) {
+            let drag = this.drag;
+            if (!drag) return;
+            if (!drag.started) {
+                if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 5) return;
+                drag.started = true;
+                this.closePopover();
+                this.closeOverflow();
+            }
+            let item = drag.item;
+            let { day, minute } = this.pointerAt(e);
+            let estimate = this.estimateFor(item.routine);
+            if (drag.mode == 'move') {
+                drag.preview = snapMove({ day, rawStartMinute: minute - drag.grabOffset, pointerMinute: minute,
+                    lengthMinutes: minutesBetween(item.start, item.end), slots: this.slotsFor(item.routine, day), estimate });
+                return;
+            }
+            let startMinute = minuteOfDay(item.start);
+            let stops = this.slotsFor(item.routine, item.start).filter(slot => +slot.end > +item.start)
+                .map(slot => ({ minute: minuteOfDay(slot.end), source: 'recommended' }));
+            if (estimate) stops.push({ minute: startMinute + estimate, source: 'estimate' });
+            if (item.planRows?.length) stops.push({ minute: startMinute + item.planMinutes, source: 'plan' });
+            let { end, source } = snapResize({ day: item.start, startMinute, rawEndMinute: minute, stops });
+            drag.preview = { start: item.start, end, source };
+        },
+        onDragEnd() {
+            document.removeEventListener('mousemove', this.onDragMove);
+            document.removeEventListener('mouseup', this.onDragEnd);
+            let drag = this.drag;
+            this.drag = null;
+            if (!drag?.started || !drag.preview) return;
+            // The click that follows this mouseup is the drop
+            this.suppressClick = true;
+            setTimeout(() => this.suppressClick = false, 0);
+            this.drop(drag.item, drag.preview);
+        },
+        async drop(item, { start, end, source }) {
+            if (+start == +item.start && +end == +item.end) return;
+            if (item.kind == 'empty') {
+                this.moved = { ...this.moved, [item.key]: { start, end, source } };
+                return;
+            }
+            if (item.kind == 'queued') {
+                let queued = this.queue[item.key];
+                let tasks = queued.tasks;
+                // A dynamic plan is for the block's length, so it's refilled for the new one
+                if (queued.plan == 'dynamic' && item.hasTypes) {
+                    let open = Math.max(minutesBetween(start, end) - item.fixedMinutes, 0);
+                    tasks = dynamicFill(this.candidatesFor({ ...item, day: startOfDay(start) }), open);
+                }
+                this.queue = { ...this.queue, [item.key]: { ...queued, start, end, source, tasks } };
+                return;
+            }
+            // A scheduled block is saved now; its unfinished tasks move with it
+            this.isMoving = true;
+            try {
+                let events = await this.eventStore.moveBlock(item.event.id, start.toJSON(), end.toJSON());
+                if (!events) return;
+                this.iterationStore.getIterationsInRange(+this.rangeStart, +this.rangeEnd);
+                let open = item.planRows.filter(row => !row.isDone);
+                if (open.length > 0 && minutesBetween(start, end) < item.planMinutes) this.openOverflow(item.key);
+            } finally {
+                this.isMoving = false;
+            }
+        },
+        openOverflow(key) {
+            this.$nextTick(() => {
+                let element = this.$refs.grid?.querySelector(`[data-key="${key}"]`);
+                if (!element) return;
+                this.overflow = { key, ...this.anchorTo(element) };
+                document.addEventListener('mousedown', this.closeOverflow);
+                document.addEventListener('keydown', this.onKeydown);
+            });
+        },
+        closeOverflow() {
+            if (!this.overflow.key) return;
+            this.overflow = { key: null, left: 0, top: 0 };
+            document.removeEventListener('mousedown', this.closeOverflow);
+        },
+        /* Sends the tasks that don't fit to the routine's next block */
+        async moveLeftovers(item) {
+            let next = this.overflowNextBlock;
+            let leftovers = this.overflowRows.filter(row => !row.fits && row.idIteration);
+            if (!next || leftovers.length == 0) return;
+            await this.moveScheduled(item, item.start, item.end, leftovers.map(row => ({ idIteration: row.idIteration, idEvent: next.idEvent })));
+        },
+        /* Resizes the block back to its plan's length */
+        async backToPlan(item) {
+            await this.moveScheduled(item, item.start, new Date(+item.start + item.planMinutes * 60000));
+        },
+        replan(item) {
+            this.closeOverflow();
+            this.docked = { key: item.key, event: item.event, startPlanning: true };
+        },
+        async moveScheduled(item, start, end, moveOut = []) {
+            this.isMoving = true;
+            try {
+                let events = await this.eventStore.moveBlock(item.event.id, start.toJSON(), end.toJSON(), moveOut);
+                if (!events) return;
+                this.iterationStore.getIterationsInRange(+this.rangeStart, +this.rangeEnd);
+                this.closeOverflow();
+            } finally {
+                this.isMoving = false;
+            }
         },
         skip(item) {
             this.skipped = { ...this.skipped, [item.key]: true };
@@ -682,6 +1028,8 @@ export default {
 
 .grid-scroll {
     position: relative;
+    /* Opening a popover mustn't make the grid jump */
+    overflow-anchor: none;
     flex: 1 1 auto;
     min-width: 0;
     overflow: auto;
@@ -736,7 +1084,7 @@ export default {
 
 .day-column {
     flex: 1 1 0;
-    min-width: 92px;
+    min-width: 84px;
     border-left: 1px solid #EEF0F2;
 }
 
@@ -808,6 +1156,38 @@ export default {
     border: 1.5px dotted var(--main);
 }
 
+.block.one-line {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.block.one-line .block-title {
+    flex-shrink: 0;
+    max-width: 65%;
+}
+
+.block.one-line .block-sub {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.block.tiny {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 6px;
+}
+
+.block.tiny .block-title {
+    font-size: 11px;
+}
+
+.block.tiny .block-sub {
+    display: none;
+}
+
 .block.event {
     background-color: #F1F3F5;
     cursor: default;
@@ -826,12 +1206,164 @@ export default {
     z-index: 12;
 }
 
+/* ---- Moving and resizing ---- */
+.body.dragging,
+.body.dragging .block {
+    cursor: grabbing;
+    user-select: none;
+}
+
+.block.draggable {
+    cursor: grab;
+}
+
+.resize-handle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 7px;
+    cursor: ns-resize;
+}
+
+.block.draggable:hover .resize-handle::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 18px;
+    height: 3px;
+    margin-left: -9px;
+    border-radius: 2px;
+    background-color: var(--main);
+    opacity: .6;
+}
+
+.block.drag-source {
+    opacity: .4;
+    background-color: white;
+    border: 1px dashed var(--main);
+}
+
+.block.ghost {
+    z-index: 25;
+    left: 2px;
+    width: calc(100% - 4px);
+    pointer-events: none;
+    background-color: var(--tint);
+    border: 2px solid var(--main);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .18);
+}
+
+.rec-slot {
+    position: absolute;
+    z-index: 5;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(135deg, rgba(124, 58, 237, .10) 0 6px, rgba(124, 58, 237, .04) 6px 12px);
+    border-top: 1px solid rgba(124, 58, 237, .35);
+    border-bottom: 1px solid rgba(124, 58, 237, .35);
+}
+
+.rec-slot span {
+    position: absolute;
+    right: 4px;
+    bottom: 2px;
+    font-size: 9px;
+    font-weight: 600;
+    color: #6D28D9;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.over-area {
+    position: absolute;
+    z-index: 24;
+    left: 2px;
+    width: calc(100% - 4px);
+    pointer-events: none;
+    border-radius: 0 0 5px 5px;
+    border: 1.5px dashed #D97706;
+    border-top: none;
+    background-color: rgba(253, 230, 138, .55);
+}
+
+.over-area span {
+    position: absolute;
+    left: 6px;
+    top: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #B45309;
+}
+
+.drag-tag {
+    position: absolute;
+    z-index: 30;
+    left: 2px;
+    display: flex;
+    flex-direction: column;
+    min-width: 170px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background-color: #1F2328;
+    color: white;
+    pointer-events: none;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, .2);
+}
+
+.drag-tag.from-right {
+    left: auto;
+    right: 2px;
+}
+
+.tag-label {
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.tag-note {
+    font-size: 10px;
+    color: #C9CED6;
+    white-space: nowrap;
+}
+
+.tag-note.warn {
+    color: #FCD34D;
+}
+
 .side {
-    width: 380px;
+    width: 300px;
     flex-shrink: 0;
     gap: 10px;
     overflow-y: auto;
     padding-bottom: 12px;
+}
+
+.side.drawer {
+    position: absolute;
+    z-index: 45;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 340px;
+    padding: 12px;
+    background-color: white;
+    border-left: 1px solid #E3E6EA;
+    box-shadow: -8px 0 24px rgba(15, 23, 42, .12);
+}
+
+.btn-outline.small {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+.btn-outline.small.active {
+    border-color: #2F5BEA;
+    color: #2F5BEA;
 }
 
 .side .docked {

@@ -145,6 +145,18 @@ export const useEventStore = defineStore('event', {
             this.events = sortAsc(events);
             return response.result.createdEvents;
         },
+        /* Moves or resizes a block from sprint planning. Its unfinished tasks go with it; moveOut ([{ idIteration, idEvent }])
+         * sends some to other blocks. Resolves to the changed events (the block first), or undefined if it failed (the
+         * error is shown) */
+        async moveBlock(idEvent, start, end, moveOut = []) {
+            const response = await postEndpoint("Event", "MoveBlock", { idEvent, start, end, moveOut });
+            if (!response?.status?.success) return;
+
+            let events = [...this.events];
+            response.result.events.forEach(event => replaceOrAddItem(event, events));
+            this.events = sortAsc(events);
+            return response.result.events;
+        },
         async deleteEvent(eventID) {
             return postEndpoint("Event", "DeleteEvent", { eventID });
         },

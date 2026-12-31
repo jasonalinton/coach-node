@@ -11,7 +11,10 @@
             <span>–</span>
             <input class="time-input" type="time" v-model="endTime" aria-label="End time"/>
             <span v-if="isRecommendedTime" class="muted">recommended time</span>
-            <button v-else type="button" class="link" @click="resetTime">Use {{ recommendedText }}</button>
+        </div>
+        <div v-if="!isRecommendedTime" class="d-flex flex-row align-items-center gap-2 source-line">
+            <span v-if="timeSource" class="muted">{{ timeSource }}</span>
+            <button type="button" class="link" @click="$emit('useRecommended')">Use recommended · {{ recommendedText }}</button>
         </div>
         <span v-if="timeError" class="error">{{ timeError }}</span>
 
@@ -53,8 +56,7 @@
 
 <script>
 import { dynamicFill } from '../item-panel/event/blockCandidates';
-import { formatMinutes, toTimeInput, atTime, minutesBetween } from './sprintBlocks';
-import { toShortTimeString } from '../../../../utility/timeUtility';
+import { formatMinutes, toTimeInput, atTime, minutesBetween, rangeText } from './sprintBlocks';
 
 const planOptions = [
     { value: 'later', label: 'Plan later', sub: 'Create the event only. Plan it from its panel, or start it and pick as you go' },
@@ -74,15 +76,19 @@ export default {
         recommended: Object,
         // The block as queued, if it is: { start, end, plan, tasks }
         queued: Object,
+        // Its time now, if it was moved: { start, end }
+        current: Object,
         isSkipped: Boolean,
         candidates: { type: Array, default: () => [] },
         fixedMinutes: { type: Number, default: 0 },
         fixedCount: { type: Number, default: 0 },
         hasTypes: Boolean,
+        // Where a moved block's time came from: "estimate · your usual 2h"
+        timeSource: String,
     },
-    emits: ['close', 'schedule', 'planNow', 'skip', 'unskip', 'unqueue'],
+    emits: ['close', 'schedule', 'planNow', 'skip', 'unskip', 'unqueue', 'useRecommended'],
     data: function() {
-        let times = this.queued || this.recommended;
+        let times = this.queued || this.current || this.recommended;
         return {
             planOptions,
             startTime: toTimeInput(times.start),
@@ -114,7 +120,7 @@ export default {
             return this.start && this.end && +this.start == +this.recommended.start && +this.end == +this.recommended.end;
         },
         recommendedText() {
-            return `${toShortTimeString(this.recommended.start)} – ${toShortTimeString(this.recommended.end)}`;
+            return rangeText(this.recommended.start, this.recommended.end);
         },
         openMinutes() {
             return Math.max(this.blockMinutes - this.fixedMinutes, 0);
@@ -139,10 +145,6 @@ export default {
             this.unchecked = this.unchecked.includes(pick.todo.id)
                 ? this.unchecked.filter(id => id != pick.todo.id)
                 : [...this.unchecked, pick.todo.id];
-        },
-        resetTime() {
-            this.startTime = toTimeInput(this.recommended.start);
-            this.endTime = toTimeInput(this.recommended.end);
         },
         submit() {
             if (this.timeError) return;
