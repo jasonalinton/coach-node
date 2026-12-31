@@ -40,7 +40,7 @@
             <div class="app-pills d-flex flex-row gap-1">
                 <span v-for="timeframe in timeframes" :key="timeframe.id" class="app-pill flex-grow-1"
                       :class="{ 'selected': iteration_updated.idTimeframe == timeframe.id }"
-                      @click="iteration_updated.idTimeframe = timeframe.id">{{ timeframe.text }}</span>
+                      @click="setTimeframe(timeframe.id)">{{ timeframe.text }}</span>
             </div>
         </div>
         <!-- Time -->
@@ -50,7 +50,7 @@
                               :dateTime="iteration_updated.startAt" @onChange="setStart($event)"></DateTimeSelector>
             <div class="app-pills d-flex flex-row gap-1">
                 <span v-for="time in startSuggestions" :key="time.string" class="app-pill flex-grow-1"
-                      @click="setStart(time.object)">{{ time.string }}</span>
+                      @click="setSuggestedStart(time.object)">{{ time.string }}</span>
             </div>
             <div class="d-flex flex-row align-items-center gap-2 mt-1">
                 <span class="field-label">END</span>
@@ -58,13 +58,14 @@
                        :value="duration" :disabled="!iteration_updated.startAt"
                        @change="setDuration($event.target.value)"/>
                 <span class="duration-unit">min</span>
+                <div class="app-pills d-flex flex-row gap-1 flex-grow-1">
+                    <span v-for="minutes in [5,10,15,30,60]" :key="minutes" class="app-pill flex-grow-1"
+                          @click="addTime(minutes)">+{{ minutes }}</span>
+                    <span class="app-pill clear-pill flex-grow-1" @click="setDuration(0)">Clear</span>
+                </div>
             </div>
             <DateTimeSelector class="date-selector"
                               :dateTime="iteration_updated.endAt" @onChange="setEnd($event)"></DateTimeSelector>
-            <div class="app-pills d-flex flex-row gap-1">
-                <span v-for="minutes in [5,10,15,30,60]" :key="minutes" class="app-pill flex-grow-1"
-                      @click="addTime(minutes)">+{{ minutes }}</span>
-            </div>
         </div>
         <!-- Quick Actions -->
         <div class="quick-actions d-flex flex-column gap-1">
@@ -74,7 +75,7 @@
                 <span class="app-pill flex-grow-1" @click="toNextDay">Next day</span>
                 <span class="app-pill flex-grow-1" @click="markAttempted">Attempt</span>
                 <span v-if="!isComplete" class="app-pill flex-grow-1" @click="markComplete">Complete</span>
-                <span v-if="isComplete" class="app-pill selected flex-grow-1" @click="markIncomplete">Incomplete</span>
+                <span v-if="isComplete" class="app-pill selected flex-grow-1" @click="markIncomplete">Complete</span>
             </div>
         </div>
         <!-- Blurbs -->
@@ -217,7 +218,9 @@ export default {
     methods: {
         initUpdatedIteration,
         addPoints,
+        setTimeframe,
         setStart,
+        setSuggestedStart,
         setEnd,
         setDuration,
         addTime,
@@ -264,6 +267,36 @@ function addPoints(points) {
     } else {
         this.iteration_updated.points += points;
     }
+}
+
+// The day timeframe has no time of day, so start and end go to 12am
+function setTimeframe(idTimeframe) {
+    this.iteration_updated.idTimeframe = idTimeframe;
+    if (idTimeframe == TIMEFRAME.DAY) {
+        let day = startOfDay(this.startOrDay);
+        this.iteration_updated.startAt = day;
+        this.iteration_updated.endAt = day;
+    }
+}
+
+/* A suggestion is a time of day: put it on the planner's selected day, as a day task. A task with a timeframe longer
+ * than a day (week, month...) spans that whole timeframe, so its duration becomes the task's estimate instead:
+ * the estimate on the task's own repeat (its repeatID, wherever the form was opened from), then the todo's, else 0 */
+function setSuggestedStart(time) {
+    let start = startOfDay(this.plannerStore?.selectedDate || new Date());
+    start.setHours(time.getHours(), time.getMinutes(), 0, 0);
+
+    // Timeframe ids go from shortest to longest; workday, weekday and weekend day are still a day
+    let idTimeframe = this.iteration_updated.idTimeframe;
+    if (idTimeframe != null && idTimeframe > TIMEFRAME.WEEKENDDAY) {
+        let repeat = (this.todo?.repeats || []).find(r => r.id == (this.iteration.repeatID ?? this.iteration.idRepeat));
+        let estimate = Number(repeat?.timeEstimate) || Number(this.todo?.timeEstimate) || 0;
+        this.iteration_updated.startAt = start;
+        this.iteration_updated.endAt = addMinutes(estimate, start);
+    } else {
+        this.setStart(start);
+    }
+    this.iteration_updated.idTimeframe = TIMEFRAME.DAY;
 }
 
 // End follows start, keeping the duration
