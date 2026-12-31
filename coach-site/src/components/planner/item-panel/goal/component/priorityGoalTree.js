@@ -224,8 +224,10 @@ export function getDueLabel(goal, timeframeID, date, periodStart, periodEnd) {
     if (due.toDateString() == new Date(periodEnd).toDateString()) {
         return null;
     }
+    // A weekday name only reads clearly inside a day or week
     let isInPeriod = +due >= +periodStart && +due <= +periodEnd;
-    return due.toLocaleDateString(undefined, (isInPeriod) ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
+    let isShortPeriod = +periodEnd - +periodStart < 8 * 24 * 60 * 60 * 1000;
+    return due.toLocaleDateString(undefined, (isInPeriod && isShortPeriod) ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
 }
 
 function isInRange(startAt, start, end) {

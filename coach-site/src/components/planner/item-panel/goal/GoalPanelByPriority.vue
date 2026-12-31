@@ -4,7 +4,7 @@
             <!-- Header -->
             <div class="plan-header d-flex align-items-center">
                 <div class="d-flex flex-column flex-grow-1">
-                    <span class="plan-title">{{ (idTimeframe == TIMEFRAME.DAY) ? 'Today' : 'This week' }}</span>
+                    <span class="plan-title">{{ periodTitle }}</span>
                     <span class="plan-subtitle">{{ dateLabel }} · {{ totals.completed }} of {{ totals.potential }} pts</span>
                 </div>
                 <div class="timeframe-toggle d-flex">
@@ -44,6 +44,7 @@ import PriorityLane from './component/PriorityLane.vue';
 import PriorityGoalSearch from './component/PriorityGoalSearch.vue';
 import { resolveCardTree, computeNodePoints, isOneOffNode, getDueLabel } from './component/priorityGoalTree';
 import { PRIORITY_GOAL, TIMEFRAME, KANBAN_TO_REPEAT_TIMEFRAME, ITEMTYPES } from '../../../../model/constants';
+import { timeframes as TIMEFRAME_TYPES } from '../../../../model/types';
 import { today, getTimeframeEndpoints } from '../../../../../utility/timeUtility';
 
 const LANES = [
@@ -52,6 +53,15 @@ const LANES = [
     { key: 'TERTIARY', n: 3, label: 'Tertiary', color: '#a9c4bb' }
 ];
 const UNRANKED_KEY = 'NONE';
+// The periods the panel plans for, in toggle order
+const PANEL_TIMEFRAMES = [TIMEFRAME.DAY, TIMEFRAME.WEEK, TIMEFRAME.MONTH, TIMEFRAME.YEAR];
+const PERIOD_NAMES = {
+    [TIMEFRAME.DAY]: { title: 'Today', phrase: 'today' },
+    [TIMEFRAME.WEEK]: { title: 'This week', phrase: 'this week' },
+    [TIMEFRAME.MONTH]: { title: 'This month', phrase: 'this month' },
+    [TIMEFRAME.YEAR]: { title: 'This year', phrase: 'this year' }
+};
+const timeframeLabel = id => (TIMEFRAME_TYPES.find(timeframe => timeframe.id == id) || {}).text;
 
 export default {
     name: 'GoalPanelByPriority',
@@ -63,7 +73,7 @@ export default {
             todoStore: null,
             iterationStore: null,
             TIMEFRAME,
-            timeframes: [{ id: TIMEFRAME.DAY, label: 'Day' }, { id: TIMEFRAME.WEEK, label: 'Week' }],
+            timeframes: PANEL_TIMEFRAMES.map(id => ({ id, label: timeframeLabel(id) })),
             idTimeframe: TIMEFRAME.DAY,
             isPlanning: false,
             dragged: null,
@@ -120,8 +130,11 @@ export default {
             });
             return result;
         },
+        periodTitle() {
+            return PERIOD_NAMES[this.idTimeframe].title;
+        },
         unrankedLane() {
-            let period = (this.idTimeframe == TIMEFRAME.DAY) ? 'today' : 'this week';
+            let period = PERIOD_NAMES[this.idTimeframe].phrase;
             return { key: UNRANKED_KEY, n: '–', label: `No priority · set for ${period}`, color: '#cfc7b9', isUnranked: true };
         },
         // Goals set to the selected day/week through a timepair that aren't in a lane (or under a goal in one)
@@ -159,6 +172,12 @@ export default {
             if (this.idTimeframe == TIMEFRAME.DAY) {
                 return format(start, { weekday: 'short', month: 'short', day: 'numeric' });
             }
+            if (this.idTimeframe == TIMEFRAME.MONTH) {
+                return format(start, { month: 'long', year: 'numeric' });
+            }
+            if (this.idTimeframe == TIMEFRAME.YEAR) {
+                return format(start, { year: 'numeric' });
+            }
             return `${format(start, { month: 'short', day: 'numeric' })} – ${format(end, { month: 'short', day: 'numeric' })}`;
         },
         // Where each goal currently sits (newest open row per priority), for the search results
@@ -172,9 +191,9 @@ export default {
                     }
                 });
                 Object.values(latest)
-                    .filter(row => !row.dateRemoved && [TIMEFRAME.DAY, TIMEFRAME.WEEK].includes(row.idTimeframe))
+                    .filter(row => !row.dateRemoved && PANEL_TIMEFRAMES.includes(row.idTimeframe))
                     .forEach(row => {
-                        placements[row.idItem] = `${label} · ${(row.idTimeframe == TIMEFRAME.DAY) ? 'Day' : 'Week'}`;
+                        placements[row.idItem] = `${label} · ${timeframeLabel(row.idTimeframe)}`;
                     });
             });
             return placements;
