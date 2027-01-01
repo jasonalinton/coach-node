@@ -111,7 +111,7 @@
                         <button type="button" class="link" @click="docked = null">{{ isNarrow ? '× Close' : '‹ Back to breakdown' }}</button>
                     </div>
                     <div class="docked">
-                        <BlockEventPanel :key="docked.key" :_event="docked.event" :startPlanning="docked.startPlanning"/>
+                        <BlockEventPanel :key="docked.key" :_event="docked.event" :startPlanning="docked.startPlanning" :sprintRange="{ start: rangeStart, end: rangeEnd }"/>
                     </div>
                 </template>
                 <template v-else>
@@ -130,7 +130,7 @@ import SprintBreakdown from './SprintBreakdown.vue';
 import SprintOverflowPopover from './SprintOverflowPopover.vue';
 import BlockEventPanel from '../item-panel/event/BlockEventPanel.vue';
 import { getTodosInOrder } from '../item-panel/dynamic-planner/todosInOrder';
-import { getBlockCandidates, blockTodoTypes, fixedTodoMinutes, dynamicFill, todoIDOf, DEFAULT_TIME_ESTIMATE_MINUTES } from '../item-panel/event/blockCandidates';
+import { getBlockCandidates, sprintPlannedTodoIDs, blockTodoTypes, fixedTodoMinutes, dynamicFill, todoIDOf, DEFAULT_TIME_ESTIMATE_MINUTES } from '../item-panel/event/blockCandidates';
 import { routineColor, isBlockRoutine, repeatIsOnDay, repeatTimes, atTime, toTimeInput, minutesBetween, formatMinutes, layOutLanes,
     minuteOfDay, routineEstimate, snapMove, snapResize, fitRows, rangeText } from './sprintBlocks';
 import { EVENTTYPE } from '../../../model/constants';
@@ -590,11 +590,14 @@ export default {
         },
         /* The block's candidates, without todos already going in another block that day (queued, or mapped to a
          * scheduled block), so one task isn't planned into two blocks */
+        /* extraExclude: todos picked for other blocks that aren't in this.queue yet (Fill empty blocks builds its own) */
         candidatesFor(item, extraExclude = []) {
             let dayKey = item.day.toDateString();
-            let exclude = [...extraExclude];
+            // Not suggested again: todos in other queued blocks this sprint, and todos planned on other days of it
+            let exclude = [...extraExclude, ...sprintPlannedTodoIDs({ iterationStore: this.iterationStore, events: this.rangeEvents,
+                start: this.rangeStart, end: this.rangeEnd, day: item.day, now: this.now })];
             Object.entries(this.queue).forEach(([key, queued]) => {
-                if (key != item.key && queued.start.toDateString() == dayKey) exclude.push(...queued.tasks.map(task => task.todo.id));
+                if (key != item.key) exclude.push(...queued.tasks.map(task => task.todo.id));
             });
             this.allItems.filter(other => other.kind == 'scheduled' && other.day.toDateString() == dayKey).forEach(other => {
                 (other.event.iterations || []).forEach(iteration => {
@@ -806,8 +809,8 @@ export default {
             let queue = { ...this.queue };
             this.openItems.forEach(item => {
                 let open = Math.max(minutesBetween(item.start, item.end) - item.fixedMinutes, 0);
-                // Todos picked for earlier blocks that day aren't picked again
-                let picked = Object.entries(queue).filter(([key, q]) => key != item.key && q.start.toDateString() == item.day.toDateString())
+                // Todos picked for earlier blocks this sprint aren't picked again
+                let picked = Object.entries(queue).filter(([key]) => key != item.key)
                     .flatMap(([, q]) => q.tasks.map(task => task.todo.id));
                 let tasks = item.hasTypes ? dynamicFill(this.candidatesFor(item, picked), open) : [];
                 queue[item.key] = { start: item.start, end: item.end, plan: 'dynamic', tasks, repeat: item.repeat, routine: item.routine };

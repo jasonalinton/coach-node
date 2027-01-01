@@ -12,6 +12,12 @@ export let TYPE = {
     MEDIUM: 27
 };
 
+/* The type block routines are planned from: a block's types can be any of its descendants, at any depth
+ * (BlockTypes.Root in the API) */
+export let BLOCKTYPE = {
+    ROOT: 287 // Event Block Type
+};
+
 export let ITEMTYPES = {
     ITEMTYPE: 2,
     METRIC: 3,

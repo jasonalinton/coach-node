@@ -55,7 +55,11 @@ export default {
         }
     },
     mounted() {
-        this.$nextTick(() => this.$refs.search?.focus());
+        this.$nextTick(() => {
+            // It opens below its button; scroll the form so all of it shows instead of running under the footer
+            this.$el.scrollIntoView?.({ block: 'nearest' });
+            this.$refs.search?.focus({ preventScroll: true });
+        });
     },
     computed: {
         matches() {

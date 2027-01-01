@@ -1,13 +1,30 @@
-import { ITEMTYPES } from '../../../../model/constants';
+import { ITEMTYPES, BLOCKTYPE } from '../../../../model/constants';
 
 // Same default as the dynamic planner when a todo has no estimate
 export const DEFAULT_TIME_ESTIMATE_MINUTES = 15;
 
 export const todoIDOf = iteration => iteration.idTodo ?? iteration.todoID;
 
-/* The routine's todo types: the types a block of it is planned from */
+/* The routine's block types: the types a block of it is planned from. They share the routine's types with its kinds
+ * (task routine, block routine, ...), which are the Routine type's children */
 export function blockTodoTypes(routine) {
-    return (routine?.types || []).filter(type => type.parentID == ITEMTYPES.TODO);
+    return (routine?.types || []).filter(type => type.parentID != ITEMTYPES.ROUTINE);
+}
+
+/* Every type a block can be planned from: BLOCKTYPE.ROOT's descendants at any depth, depth first.
+ * [{ id, text, path }], path is the parents below the root ("Physical Activity") for nested types */
+export function blockTypeOptions(universalStore) {
+    if (!universalStore?.typesLoaded) return [];
+    let options = [];
+    let seen = new Set();
+    let visit = (parentID, path) => (universalStore.typesByParent[parentID] || []).forEach(type => {
+        if (seen.has(type.id)) return;
+        seen.add(type.id);
+        options.push({ id: type.id, text: type.text, path: path.join(' › ') });
+        visit(type.id, [...path, type.text]);
+    });
+    visit(BLOCKTYPE.ROOT, []);
+    return options;
 }
 
 /* The todo's own repeat (not a routine block's), so a task planned from it is that repeat's task */
@@ -62,6 +79,23 @@ export function getBlockCandidates({ todoStore, iterationStore, routine, day, pr
         })
         .filter(candidate => candidate)
         .sort((a, b) => (a.rank - b.rank) || a.typeIndex - b.typeIndex || a.todo.text.localeCompare(b.todo.text));
+}
+
+/* Todos that already have a task on another day of the sprint (start..end) that counts: done, or not over yet. A task
+ * that ended without being completed was missed, so its todo can be suggested again. Tasks in events (blocks included)
+ * aren't in the store's range lookup, so the events' tasks are read too */
+export function sprintPlannedTodoIDs({ iterationStore, events = [], start, end, day, now = new Date() }) {
+    if (!iterationStore || !start || !end || !day) return [];
+    let dayKey = new Date(day).toDateString();
+    let byID = new Map();
+    events.filter(event => event.startAt && +new Date(event.startAt) >= +start && +new Date(event.startAt) <= +end)
+        .forEach(event => (event.iterations || []).forEach(iteration => byID.set(iteration.id, iteration)));
+    iterationStore.getIterationsInRange(+start, +end).forEach(iteration => byID.set(iteration.id, iteration));
+    return [...byID.values()]
+        .filter(iteration => iteration.id > 0 && iteration.startAt && new Date(iteration.startAt).toDateString() != dayKey)
+        .filter(iteration => iteration.completedAt || +new Date(iteration.endAt || iteration.startAt) > +now)
+        .map(iteration => todoIDOf(iteration) ?? iterationStore.getLoadedIterationsWithIDs([iteration.id])[0]?.idTodo)
+        .filter(idTodo => idTodo != null);
 }
 
 /* The dynamic plan for open minutes: candidates taken in order while they fit */

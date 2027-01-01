@@ -101,6 +101,12 @@ export const useEventStore = defineStore('event', {
             return postEndpoint("Event", "UnmapIterationFromEvent", { idEvent, idIteration })
             .then(response => response?.result);
         },
+        /* Takes a task out of a block's plan: deleted when it only existed for the block, otherwise just unmapped.
+         * Resolves to true when it was deleted */
+        async removeTaskFromBlock(idEvent, idIteration) {
+            return postEndpoint("Event", "RemoveTaskFromBlock", { idEvent, idIteration })
+            .then(response => response?.result);
+        },
         async updateEvent(eventID, text, start, end) {
             return postEndpoint("Event", "UpdateEvent", {eventID, text, start, end});
         },

@@ -193,9 +193,9 @@
 import DyTaskItem from '../dynamic-planner/DyTaskItem.vue';
 import { getTodosInOrder } from '../dynamic-planner/todosInOrder';
 import { EVENTTYPE } from '../../../../model/constants';
-import { startOfDay, endOfDay, toShortWeekdayString, toShortTimeString } from '../../../../../utility/timeUtility';
+import { startOfDay, endOfDay, firstDayOfWeek, addDay, toShortWeekdayString, toShortTimeString } from '../../../../../utility/timeUtility';
 import { sortAsc } from '../../../../../utility';
-import { DEFAULT_TIME_ESTIMATE_MINUTES, todoIDOf, blockTodoTypes, getBlockCandidates, dynamicFill } from './blockCandidates';
+import { DEFAULT_TIME_ESTIMATE_MINUTES, todoIDOf, blockTodoTypes, getBlockCandidates, sprintPlannedTodoIDs, dynamicFill } from './blockCandidates';
 
 /* A block routine's event. A block holds the routine's todos (always included) and tasks planned from its todo types.
  * Not planned yet -> Start now or plan it (manual / dynamic); planning edits the time and picks tasks, saved together;
@@ -207,6 +207,9 @@ export default {
         _event: Object,
         // Opens straight into planning (e.g. Plan tasks now in sprint planning)
         startPlanning: { type: Boolean, default: false },
+        // The sprint the block is planned in ({ start, end }): todos planned on its other days aren't suggested.
+        // Sprint planning passes its range; elsewhere it's the block's week
+        sprintRange: Object,
     },
     data: function() {
         return {
@@ -242,6 +245,8 @@ export default {
         this.goalStore = (await import(`@/store/goalStore`)).useGoalStore();
         this.loadDay();
         this.loadPriority();
+        // Sprint planning has its range's events loaded; elsewhere the block's week may not be
+        if (!this.sprintRange && this.sprint) this.eventStore.fetchEvents(this.sprint.start, this.sprint.end);
         if (this.startPlanning) this.beginPlanning(false);
     },
     computed: {
@@ -377,8 +382,16 @@ export default {
         /* Todos of the block's types that could go in it, ranked by priority (see getBlockCandidates) */
         candidates() {
             if (!this.hasTypes) return [];
+            let exclude = [...this.typeTasks.map(item => todoIDOf(item.iteration)), ...sprintPlannedTodoIDs({ iterationStore: this.iterationStore,
+                events: this.eventStore?.events, start: this.sprint?.start, end: this.sprint?.end, day: this.day, now: this.plannerStore?.currentTime })];
             return getBlockCandidates({ todoStore: this.todoStore, iterationStore: this.iterationStore, routine: this.routine,
-                day: this.day, priority: this.priority, excludeTodoIDs: this.typeTasks.map(item => todoIDOf(item.iteration)) });
+                day: this.day, priority: this.priority, excludeTodoIDs: exclude });
+        },
+        sprint() {
+            if (this.sprintRange) return this.sprintRange;
+            if (!this.day) return undefined;
+            let start = firstDayOfWeek(this.day);
+            return { start, end: endOfDay(addDay(start, 6)) };
         },
         /* Planning */
         draftBlockMinutes() {
@@ -580,7 +593,7 @@ async function planTask(event, { todo, iteration, repeat, mode }) {
     }
 }
 
-/* Saves the time and the tasks together: the event (created if needed), its time, then tasks taken out and added */
+/* Saves the time and the tasks together: the event (created if needed), tasks taken out, its time, then tasks added */
 async function savePlan() {
     if (this.draftError || this.isSaving) return;
     this.isSaving = true;
@@ -595,14 +608,15 @@ async function savePlan() {
         let wasSaved = this.isSaved;
         let event = await this.saveEvent({ startAt: start.toJSON(), endAt: end.toJSON() });
         if (!event) return;
+        // Before the time changes: a task made for the block is told apart by having the block's time
+        for (let iteration of this.draft.removed) {
+            await this.eventStore.removeTaskFromBlock(event.id, iteration.id);
+        }
         if (wasSaved && (+new Date(event.startAt) != +start || +new Date(event.endAt) != +end)) {
             await this.eventStore.updateEvent(event.id, event.text, start.toJSON(), end.toJSON());
         }
         let timed = { ...event, startAt: start.toJSON(), endAt: end.toJSON() };
 
-        for (let iteration of this.draft.removed) {
-            await this.eventStore.unmapIterationFromEvent(event.id, iteration.id);
-        }
         for (let item of this.draft.items.filter(item => item.mode != 'saved')) {
             await this.planTask(timed, item);
         }
@@ -647,7 +661,7 @@ async function unmapTask(item) {
     if (!this.isSaved) return;
     this.isSaving = true;
     try {
-        await this.eventStore.unmapIterationFromEvent(this.liveEvent.id, item.iteration.id);
+        await this.eventStore.removeTaskFromBlock(this.liveEvent.id, item.iteration.id);
     } finally {
         this.isSaving = false;
     }

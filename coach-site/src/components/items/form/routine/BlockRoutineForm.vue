@@ -48,7 +48,7 @@
                         <div class="picker-anchor">
                             <button type="button" class="add-type" :class="{ open: isPickerOpen }" @click="isPickerOpen = !isPickerOpen">+ Add type</button>
                             <BlockTypePicker v-if="isPickerOpen" class="picker"
-                                             :options="typeOptions" :selectedIDs="todoTypeIDs" :todoCounts="todoCounts"
+                                             :options="blockTypeChoices" :selectedIDs="todoTypeIDs" :todoCounts="todoCounts"
                                              :universalStore="universalStore"
                                              @toggle="toggleType" @close="isPickerOpen = false"/>
                         </div>
@@ -131,7 +131,8 @@
 import BlockTodoPicker from './BlockTodoPicker.vue';
 import BlockTypePicker from './BlockTypePicker.vue';
 import { todoTypeOptions } from '../todo/todoTypeOptions';
-import { ITEMTYPES, REPETITION } from '../../../../model/constants';
+import { blockTodoTypes, blockTypeOptions } from '../../../planner/item-panel/event/blockCandidates';
+import { REPETITION } from '../../../../model/constants';
 import { sortItems } from '../../../../../utility';
 
 // Day indexes used by repeats (RepeatControl2): 1 = Sunday ... 7 = Saturday
@@ -217,8 +218,12 @@ export default {
         typeOptions() {
             return todoTypeOptions(this.universalStore);
         },
+        /* What + Add type offers: the block type root's descendants, at any depth */
+        blockTypeChoices() {
+            return blockTypeOptions(this.universalStore);
+        },
         selectedTypes() {
-            return this.todoTypeIDs.map(id => this.typeOptions.find(type => type.id == id)
+            return this.todoTypeIDs.map(id => this.blockTypeChoices.find(type => type.id == id)
                 || this.routine?.types?.find(type => type.id == id)
                 || { id, text: `Type ${id}` });
         },
@@ -382,7 +387,7 @@ export default {
 }
 
 function savedTodoTypeIDs(routine) {
-    return (routine.types || []).filter(type => type.parentID == ITEMTYPES.TODO).map(type => type.id);
+    return blockTodoTypes(routine).map(type => type.id);
 }
 
 /* A repeat's days, 1 = Sunday ... 7 = Saturday; a daily repeat is every day */
@@ -581,8 +586,14 @@ section {
     background-color: #7048e8;
 }
 
-.picker-anchor {
+/* The picker opens under the whole chips row (.chips is its containing block), so it never runs past the form's
+ * right edge when + Add type sits at the end of a long row */
+.chips {
     position: relative;
+}
+
+.picker-anchor {
+    position: static;
 }
 
 .add-type {
@@ -603,6 +614,8 @@ section {
     position: absolute;
     top: calc(100% + 6px);
     left: 0;
+    max-width: 100%;
+    z-index: 5;
 }
 
 .fill-summary {

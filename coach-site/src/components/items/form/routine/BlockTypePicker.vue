@@ -19,7 +19,7 @@
                 <button v-for="type in selectedMatches" :key="type.id" class="option d-flex flex-row align-items-center" type="button"
                         @click="$emit('toggle', type.id)">
                     <span class="checkbox checked">✓</span>
-                    <span class="name checked flex-grow-1 text-start">{{ type.text }}</span>
+                    <span class="name checked flex-grow-1 text-start">{{ type.text }}<span v-if="type.path" class="path"> · {{ type.path }}</span></span>
                     <span class="meta">{{ countText(type.id) }}</span>
                 </button>
             </template>
@@ -28,7 +28,7 @@
                 <button v-for="type in otherMatches" :key="type.id" class="option d-flex flex-row align-items-center" type="button"
                         @click="$emit('toggle', type.id)">
                     <span class="checkbox"></span>
-                    <span class="name flex-grow-1 text-start">{{ type.text }}</span>
+                    <span class="name flex-grow-1 text-start">{{ type.text }}<span v-if="type.path" class="path"> · {{ type.path }}</span></span>
                     <span class="meta">{{ countText(type.id) }}</span>
                 </button>
             </template>
@@ -42,14 +42,14 @@
 </template>
 
 <script>
-import { ITEMTYPES } from '../../../../model/constants';
+import { BLOCKTYPE } from '../../../../model/constants';
 
-/* Picks a block routine's todo types: this block's types first, then every other todo type. Typing filters both;
- * when no type has that exact name, the top row creates it (as a child of Todo) and adds it */
+/* Picks a block routine's types: this block's types first, then every other block type (BLOCKTYPE.ROOT's descendants).
+ * Typing filters both; when no type has that exact name, the top row creates it (under BLOCKTYPE.ROOT) and adds it */
 export default {
     name: 'BlockTypePicker',
     props: {
-        options: { type: Array, default: () => [] },      // [{ id, text }]
+        options: { type: Array, default: () => [] },      // [{ id, text, path }], path: its parents for nested types
         selectedIDs: { type: Array, default: () => [] },
         todoCounts: { type: Object, default: () => ({}) }, // typeID -> number of todos with that type
         universalStore: { type: Object, default: undefined },
@@ -62,7 +62,11 @@ export default {
         }
     },
     mounted() {
-        this.$nextTick(() => this.$refs.search?.focus());
+        this.$nextTick(() => {
+            // It opens below its button; scroll the form so all of it shows instead of running under the footer
+            this.$el.scrollIntoView?.({ block: 'nearest' });
+            this.$refs.search?.focus({ preventScroll: true });
+        });
     },
     computed: {
         matches() {
@@ -91,7 +95,7 @@ export default {
             if (!this.createText || !this.universalStore || this.isCreating) return;
             this.isCreating = true;
             try {
-                let type = await this.universalStore.saveType({ parentID: ITEMTYPES.TODO, text: this.createText });
+                let type = await this.universalStore.saveType({ parentID: BLOCKTYPE.ROOT, text: this.createText });
                 if (type?.id) this.$emit('toggle', type.id);
                 this.search = '';
             } finally {
@@ -107,3 +111,10 @@ export default {
 </script>
 
 <style scoped src="./blockPicker.css"></style>
+
+<style scoped>
+.path {
+    font-weight: 400;
+    color: #adb5bd;
+}
+</style>
