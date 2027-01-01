@@ -279,7 +279,7 @@ export default {
     min-height: 0;
     flex-basis: 0;
     gap: 20px;
-    background-color: #F9FAFB;
+    background-color: #F3F4F6;
     padding: 10px;
     border-radius: 10px;
 }

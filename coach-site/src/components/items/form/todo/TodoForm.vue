@@ -43,26 +43,21 @@
                         <!-- Type -->
                         <div class="input-wrrapper d-flex flex-row">
                             <label :for="`todo-${id}-type`">Type</label>
-                            <select :id="`todo-${id}-type`" class="form-select form-select-sm" aria-label="select" v-model="typeID.value"> 
-                                <option :value="null">None</option> 
-                                <option v-for="todoType in todoTypes" v-bind:key="todoType.id" :value="todoType.id">{{todoType.text}}</option> 
-                            </select>
+                            <TypePicker :id="`todo-${id}-type`" v-model="typeID.value" :rootID="TODO_TYPE_PICKER.rootID"
+                                        :ignoreIDs="TODO_TYPE_PICKER.ignoreIDs" :extraIDs="TODO_TYPE_PICKER.extraIDs" />
                         </div>
                         <!-- Meduim -->
                         <div class="input-wrrapper d-flex flex-row">
-                            <label :for="`todo-${id}-type`">Meduim</label>
-                            <select :id="`todo-${id}-type`" class="form-select form-select-sm" aria-label="select" v-model="mediumID.value"> 
-                                <option :value="null">None</option> 
-                                <option v-for="medium in mediums" v-bind:key="medium.id" :value="medium.id">{{medium.text}}</option>
-                            </select>
+                            <label :for="`todo-${id}-medium`">Meduim</label>
+                            <TypePicker :id="`todo-${id}-medium`" v-model="mediumID.value" :rootID="TYPE.MEDIUM" />
                         </div>
                         <!-- Event Block Types -->
                         <div v-if="eventBlockType" class="input-wrrapper d-flex flex-row">
                             <label :for="`todo-${id}-event-block-types`">{{ eventBlockType.text }}</label>
-                            <TypeMultiSelect :id="`todo-${id}-event-block-types`" :rootID="TYPE.EVENT_BLOCK"
-                                             :typesByParent="universalStore.typesByParent" :selectedIDs="mappedTypeIDs"
-                                             :disabled="!(id > 0)" disabledTitle="Save the todo first"
-                                             @toggle="toggleEventBlockType" />
+                            <TypePicker :id="`todo-${id}-event-block-types`" :rootID="TYPE.EVENT_BLOCK"
+                                        multiple depth="descendants" :modelValue="eventBlockTypeIDs"
+                                        :disabled="!(id > 0)" disabledTitle="Save the todo first"
+                                        @toggle="toggleEventBlockType" />
                         </div>
                     </div>
                 </div>
@@ -192,16 +187,16 @@ import DescendantBlurbs from '../component/DescendantBlurbs.vue';
 import DescendantMedia from '../component/DescendantMedia.vue';
 import CreateTaskButton from '../component/CreateTaskButton.vue';
 import TodoPlanning from './planning/TodoPlanning.vue';
-import TypeMultiSelect from '../component/TypeMultiSelect.vue';
+import TypePicker from '../../../controls/select/TypePicker.vue';
 import { clone, replaceItem, addOrReplaceItem, sortItems, sortAsc } from '../../../../../utility';
 import { metrics, todoActivityTypes } from '../../../../model/types';
-import { todoTypeOptions, mediumOptions } from './todoTypeOptions';
+import { TODO_TYPE_PICKER } from './todoTypeOptions';
 import { today, toShortWeekdayString } from '../../../../../utility/timeUtility';
 import { BLURBTYPE, BLURB_MAPPING_TYPE, TYPE } from '../../../../model/constants';
 
 export default {
     name: "TodoForm",
-    components: { RepeatControl, TimePairControl, ItemMapper, FormItemList, BlurbFormControl, BlurbNotes, MediaGallery, DescendantBlurbs, DescendantMedia, CreateTaskButton, TodoPlanning, TypeMultiSelect },
+    components: { RepeatControl, TimePairControl, ItemMapper, FormItemList, BlurbFormControl, BlurbNotes, MediaGallery, DescendantBlurbs, DescendantMedia, CreateTaskButton, TodoPlanning, TypePicker },
     props: {
       id: Number
     },
@@ -213,8 +208,9 @@ export default {
             universalStore: null,
             iterationStore: null,
             todoClone: undefined,
-            mappedTypeIDs: [], // every type mapped to the todo (Todo_Type); the event block multiselect checks the ones it lists
+            mappedTypeIDs: [], // every type mapped to the todo (Todo_Type)
             TYPE,
+            TODO_TYPE_PICKER,
             metrics: clone(metrics),
             todoActivityTypes: clone(todoActivityTypes),
             text: {
@@ -296,15 +292,19 @@ export default {
         this.iterationStore = iterationStore.useIterationStore();
     },
     computed: {
-        todoTypes() {
-            return todoTypeOptions(this.universalStore);
-        },
-        mediums() {
-            return mediumOptions(this.universalStore);
-        },
         // The Event Block Type group itself; its descendants are the multiselect's options
         eventBlockType() {
             return this.universalStore?.types.find(type => type.id == TYPE.EVENT_BLOCK);
+        },
+        // The todo's types that sit anywhere under Event Block Type: the picker's value
+        eventBlockTypeIDs() {
+            let descendantIDs = [];
+            let visit = (parentID) => (this.universalStore?.typesByParent[parentID] || []).forEach(type => {
+                descendantIDs.push(type.id);
+                visit(type.id);
+            });
+            visit(TYPE.EVENT_BLOCK);
+            return this.mappedTypeIDs.filter(id => descendantIDs.includes(id));
         },
         selectedDate() {
             return (this.plannerStore) ? this.plannerStore.selectedDate : today();

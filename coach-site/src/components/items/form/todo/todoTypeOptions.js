@@ -20,6 +20,14 @@ export function todoTypeOptions(universalStore) {
     return children.concat(extras);
 }
 
+/** TypePicker props for a todo's Type: Todo's children minus Task and Event, plus the types.js extras
+ *  (physical activity types that live elsewhere in the tree) */
+export const TODO_TYPE_PICKER = {
+    rootID: ITEMTYPES.TODO,
+    ignoreIDs: HIDDEN_TODO_TYPE_IDS,
+    extraIDs: todoTypes.map(type => type.id)
+};
+
 /** Options for the todo form's Medium dropdown: Medium's children from the store */
 export function mediumOptions(universalStore) {
     if (!universalStore || !universalStore.typesLoaded) return mediums;
