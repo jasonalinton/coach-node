@@ -131,7 +131,7 @@
 import BlockTodoPicker from './BlockTodoPicker.vue';
 import BlockTypePicker from './BlockTypePicker.vue';
 import { todoTypeOptions } from '../todo/todoTypeOptions';
-import { blockTodoTypes, blockTypeOptions } from '../../../planner/item-panel/event/blockCandidates';
+import { blockTodoTypes, blockTypeOptions, todoTypeIDsOf } from '../../../planner/item-panel/event/blockCandidates';
 import { REPETITION } from '../../../../model/constants';
 import { sortItems } from '../../../../../utility';
 
@@ -230,7 +230,8 @@ export default {
         todoCounts() {
             let counts = {};
             (this.todoStore?.todos || []).forEach(todo => {
-                if (todo.typeID != null) counts[todo.typeID] = (counts[todo.typeID] || 0) + 1;
+                // Its kind and every type mapped to it (the event block types the todo form sets)
+                new Set(todoTypeIDsOf(todo)).forEach(id => counts[id] = (counts[id] || 0) + 1);
             });
             return counts;
         },

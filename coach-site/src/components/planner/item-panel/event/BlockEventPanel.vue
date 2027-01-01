@@ -97,7 +97,7 @@
                 <div class="type-filter d-flex flex-row flex-wrap">
                     <button type="button" class="filter" :class="{ active: typeFilter == null }" @click="typeFilter = null">All types</button>
                     <button v-for="type in todoTypes" :key="type.id" type="button" class="filter" :class="{ active: typeFilter == type.id }"
-                            @click="typeFilter = type.id">{{ type.text }} {{ draftCandidates.filter(c => c.todo.typeID == type.id).length }}</button>
+                            @click="typeFilter = type.id">{{ type.text }} {{ draftCandidates.filter(c => c.blockType?.id == type.id).length }}</button>
                 </div>
                 <input class="search" type="text" placeholder="Search" v-model.trim="search"/>
             </template>
@@ -195,7 +195,7 @@ import { getTodosInOrder } from '../dynamic-planner/todosInOrder';
 import { EVENTTYPE } from '../../../../model/constants';
 import { startOfDay, endOfDay, firstDayOfWeek, addDay, toShortWeekdayString, toShortTimeString } from '../../../../../utility/timeUtility';
 import { sortAsc } from '../../../../../utility';
-import { DEFAULT_TIME_ESTIMATE_MINUTES, todoIDOf, blockTodoTypes, getBlockCandidates, sprintPlannedTodoIDs, dynamicFill } from './blockCandidates';
+import { DEFAULT_TIME_ESTIMATE_MINUTES, todoIDOf, blockTodoTypes, getBlockCandidates, sprintPlannedTodoIDs, dynamicFill, blockTypeCoverage, coveringType } from './blockCandidates';
 
 /* A block routine's event. A block holds the routine's todos (always included) and tasks planned from its todo types.
  * Not planned yet -> Start now or plan it (manual / dynamic); planning edits the time and picks tasks, saved together;
@@ -422,7 +422,7 @@ export default {
                 return this.draftCandidates.filter(candidate => candidate.minutes <= this.draftOpenMinutes).slice(0, 8);
             }
             let search = this.search.toLowerCase();
-            return this.draftCandidates.filter(candidate => (this.typeFilter == null || candidate.todo.typeID == this.typeFilter)
+            return this.draftCandidates.filter(candidate => (this.typeFilter == null || candidate.blockType?.id == this.typeFilter)
                 && (!search || candidate.todo.text.toLowerCase().includes(search)));
         },
         emptyCandidatesText() {
@@ -570,7 +570,7 @@ function removeDraftItem(item) {
 }
 
 function draftItemMeta(item) {
-    let type = this.todoTypes.find(type => type.id == item.todo.typeID)?.text;
+    let type = coveringType(item.todo, blockTypeCoverage(this.todoTypes))?.text;
     let what = item.mode == 'saved' ? 'In this block' : item.mode == 'move' ? 'Moving here' : 'New task · created on save';
     return type ? `${type} · ${what}` : what;
 }
