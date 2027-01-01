@@ -11,7 +11,7 @@
                 <span class="text" @click="onTextClick" @dblclick="onTextDblClick">{{ text }}</span>
             </div>
         </div>
-        <div class="button-group">
+        <div v-if="showDelete" class="button-group">
             <div class="delete-button" @click="onDelete">
                 <img :src="iconDeleteX" width="13" height="13" />
             </div>
@@ -34,6 +34,8 @@ export default {
         points: { type: Number, default: undefined },
         // Resolves to the block's saved event (creating it if needed) so completed iterations can be mapped to it
         saveEvent: { type: Function },
+        // Hide delete where removing the row shouldn't delete the iteration (e.g. a task planned into a block from its types)
+        showDelete: { type: Boolean, default: true },
     },
     data: function () {
         return {

@@ -60,6 +60,7 @@ import { addDay, subtractDay, today } from '../../../utility';
 let views = [
     { id: 1, text: 'Week', view: 'week'},
     { id: 2, text: 'Month', view: 'month' },
+    { id: 3, text: 'Sprint', view: 'sprint' },
 ]
 
 let weekViews = [

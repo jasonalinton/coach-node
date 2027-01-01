@@ -91,6 +91,22 @@ export const useEventStore = defineStore('event', {
             return postEndpoint("Event", "MapIterationToEvent", { idEvent, idIteration })
             .then(response => response?.result);
         },
+        /* Maps the iteration to the event, taking it off any other event (e.g. a task moved into a block) */
+        async moveIterationToEvent(idEvent, idIteration) {
+            return postEndpoint("Event", "MoveIterationToEvent", { idEvent, idIteration })
+            .then(response => response?.result);
+        },
+        /* Takes the iteration off the event; the iteration itself stays */
+        async unmapIterationFromEvent(idEvent, idIteration) {
+            return postEndpoint("Event", "UnmapIterationFromEvent", { idEvent, idIteration })
+            .then(response => response?.result);
+        },
+        /* Takes a task out of a block's plan: deleted when it only existed for the block, otherwise just unmapped.
+         * Resolves to true when it was deleted */
+        async removeTaskFromBlock(idEvent, idIteration) {
+            return postEndpoint("Event", "RemoveTaskFromBlock", { idEvent, idIteration })
+            .then(response => response?.result);
+        },
         async updateEvent(eventID, text, start, end) {
             return postEndpoint("Event", "UpdateEvent", {eventID, text, start, end});
         },
@@ -115,6 +131,37 @@ export const useEventStore = defineStore('event', {
             response.result.createdEvents.forEach(created => replaceOrAddItem(created.event, events));
             this.events = sortAsc(events);
             return response.result;
+        },
+        /* Loads the events in the range into the store; resolves once they're in */
+        async fetchEvents(start, end) {
+            let fetched = await getEvents(start, end);
+            let events = [...this.events];
+            (fetched || []).forEach(event => replaceOrAddItem(event, events));
+            this.events = sortAsc(events);
+            return fetched;
+        },
+        /* Schedules sprint planning's blocks, with their tasks, in one request (all or nothing). Resolves to the created
+         * events ([{ clientKey, event }]), or undefined if it failed (the error is shown) */
+        async scheduleBlocks(blocks) {
+            const response = await postEndpoint("Event", "ScheduleBlocks", { blocks });
+            if (!response?.status?.success) return;
+
+            let events = [...this.events];
+            response.result.createdEvents.forEach(created => replaceOrAddItem(created.event, events));
+            this.events = sortAsc(events);
+            return response.result.createdEvents;
+        },
+        /* Moves or resizes a block from sprint planning. Its unfinished tasks go with it; moveOut ([{ idIteration, idEvent }])
+         * sends some to other blocks. Resolves to the changed events (the block first), or undefined if it failed (the
+         * error is shown) */
+        async moveBlock(idEvent, start, end, moveOut = []) {
+            const response = await postEndpoint("Event", "MoveBlock", { idEvent, start, end, moveOut });
+            if (!response?.status?.success) return;
+
+            let events = [...this.events];
+            response.result.events.forEach(event => replaceOrAddItem(event, events));
+            this.events = sortAsc(events);
+            return response.result.events;
         },
         async deleteEvent(eventID) {
             return postEndpoint("Event", "DeleteEvent", { eventID });

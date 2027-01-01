@@ -6,6 +6,7 @@
                     <div class="body overflow-auto h-100">
                         <WeekView v-if="selectedView=='week'" />
                         <MonthView v-if="selectedView=='month'" :today="today"></MonthView>
+                        <SprintView v-if="selectedView=='sprint'" />
                     </div>
                 </div>
             </div>
@@ -18,11 +19,12 @@ import { useAppStore } from '@/store/appStore'
 import Split from 'split.js'
 import WeekView from './calendar/week/WeekView.vue';
 import MonthView from './calendar/month/MonthView.vue';
+import SprintView from './sprint/SprintView.vue';
 import { today } from "../../../utility";
 
 export default {
     name: "Planner",
-    components: { WeekView, MonthView },
+    components: { WeekView, MonthView, SprintView },
     data: function() {
         return {
             appStore: undefined,

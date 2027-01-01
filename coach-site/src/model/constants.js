@@ -10,6 +10,7 @@ export let METRIC = {
 export let TYPE = {
     ROOT: 1,
     MEDIUM: 27,
+    // Event Block Type: block routines are planned from its descendants, at any depth (BlockTypes.Root in the API)
     EVENT_BLOCK: 287
 };
 

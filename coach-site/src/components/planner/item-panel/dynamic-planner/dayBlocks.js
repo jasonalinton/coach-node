@@ -3,6 +3,7 @@ import { isSameBlockIteration } from './taskCompletion';
 import { startOfDay, endOfDay } from '../../../../../utility/timeUtility';
 import { sortAsc } from '../../../../../utility';
 import { EVENTTYPE } from '../../../../model/constants';
+import { blockTodoTypes } from '../event/blockCandidates';
 
 /* The day's routine blocks, as the dynamic planner shows them. Shared by DynamicPlannerPanel and the dashboard's
  * routines (DashRoutines). `stores` is { plannerStore, eventStore, routineStore, todoStore, iterationStore }:
@@ -60,6 +61,8 @@ export function getDayBlocks(stores, selectedDate) {
             repeat,
             routine,
             event,
+            // A block routine with block types can be empty until it's planned, so it's still shown
+            hasTodoTypes: blockTodoTypes(routine).length > 0,
             orderTime: repeatOrderTime(repeat),
             ...getBlockTasks(stores, selectedDate, event, repeat, routine),
         };
@@ -76,7 +79,7 @@ export function getDayBlocks(stores, selectedDate) {
         });
 
     applySplits(blocks, dayPlan?.splits);
-    let allBlocks = blocks.filter(b => b.tasks.length > 0);
+    let allBlocks = blocks.filter(b => b.tasks.length > 0 || b.hasTodoTypes);
 
     let shown = allBlocks;
     if (dayPlan) {
@@ -85,7 +88,7 @@ export function getDayBlocks(stores, selectedDate) {
         shown = allBlocks
             .filter(block => !removedBlockKeys.has(block.key))
             .map(block => ({ ...block, tasks: block.tasks.filter(task => !isRemovedTask(removedTaskKeys, block, task)) }))
-            .filter(block => block.tasks.length > 0);
+            .filter(block => block.tasks.length > 0 || block.hasTodoTypes);
     }
 
     return { allBlocks, blocks: shown, blockEvents, dayPlan };
