@@ -8,8 +8,14 @@
             <input v-model="text" class="search-input flex-grow-1" type="text" placeholder="Add a goal…"
                    @focus="isFocused = true" @blur="isFocused = false"
                    @keydown.down.prevent="moveHighlight(1)" @keydown.up.prevent="moveHighlight(-1)"
-                   @keydown.enter.prevent="submit" @keydown.esc="text = ''" />
+                   @keydown.enter.prevent="submit" @keydown.esc="text = ''; pending = null" />
         </div>
+        <!-- Lane + time pair / repeat for the goal being added -->
+        <PriorityGoalCreate v-if="pending" :key="pending.key" class="create-form"
+                            :goal="pending.goal" :text="pending.text" :laneKey="pending.laneKey" :lanes="lanes"
+                            :idTimeframe="idTimeframe" :selectedDate="selectedDate" :dateRange="dateRange"
+                            :periodTitle="periodTitle"
+                            @submit="onSubmit" @cancel="pending = null" />
         <div v-if="isOpen" class="results d-flex flex-column">
             <div v-for="(goal, index) in results" :key="goal.id"
                  class="result d-flex align-items-center" :class="{ active: index == highlight }"
@@ -23,26 +29,32 @@
                           :class="{ on: lane.key == laneKey && index == highlight }"
                           :style="laneDotStyle(lane, lane.key == laneKey && index == highlight)"
                           :title="`Add to ${lane.label}`"
-                          @mousedown.prevent="add(goal, lane.key)">{{ lane.n }}</span>
+                          @mousedown.prevent="openForm(goal, lane.key)">{{ lane.n }}</span>
                 </div>
             </div>
             <div v-if="results.length > 0" class="separator"></div>
             <span class="create" :class="{ active: highlight == -1 }"
-                  @mousedown.prevent="create">+ Create “{{ text.trim() }}” as a new goal in {{ laneLabel }}</span>
-            <span class="hint">↵ adds to {{ laneLabel }} · ↑↓ to choose</span>
+                  @mousedown.prevent="openForm(null, laneKey)">+ Create “{{ text.trim() }}”…</span>
+            <span class="hint">↵ sets it up for {{ periodTitle.toLowerCase() }} · ↑↓ to choose</span>
         </div>
     </div>
 </template>
 
 <script>
+import PriorityGoalCreate from './PriorityGoalCreate.vue';
 import { PRIORITY_GOAL } from '../../../../../model/constants';
 
 export default {
     name: 'PriorityGoalSearch',
+    components: { PriorityGoalCreate },
     emits: ['add', 'create'],
     props: {
         lanes: { type: Array, required: true },
-        placements: { type: Object, default: () => ({}) }
+        placements: { type: Object, default: () => ({}) },
+        idTimeframe: { type: Number, required: true },
+        selectedDate: { type: Date, required: true },
+        dateRange: { type: Object, required: true },
+        periodTitle: { type: String, required: true }
     },
     data: function() {
         return {
@@ -50,7 +62,9 @@ export default {
             text: '',
             isFocused: false,
             highlight: 0,
-            laneKey: 'PRIMARY'
+            laneKey: 'PRIMARY',
+            pending: null  // { key, goal, text, laneKey }: the goal the form is setting up
+
         }
     },
     created: async function() {
@@ -59,7 +73,7 @@ export default {
     },
     computed: {
         isOpen() {
-            return this.isFocused && this.text.trim().length > 0;
+            return this.isFocused && !this.pending && this.text.trim().length > 0;
         },
         results() {
             let text = this.text.trim().toLowerCase();
@@ -77,6 +91,10 @@ export default {
     watch: {
         results(results) {
             this.highlight = (results.length > 0) ? 0 : -1;
+        },
+        // Typing again goes back to the results
+        text() {
+            this.pending = null;
         }
     },
     methods: {
@@ -96,20 +114,26 @@ export default {
         },
         submit() {
             if (this.highlight >= 0 && this.results[this.highlight]) {
-                this.add(this.results[this.highlight], this.laneKey);
+                this.openForm(this.results[this.highlight], this.laneKey);
             } else if (this.text.trim()) {
-                this.create();
+                this.openForm(null, this.laneKey);
             }
         },
-        // The lane picked last becomes the default for Enter
-        add(goal, laneKey) {
-            this.laneKey = laneKey;
-            this.$emit('add', goal.id, laneKey);
-            this.text = '';
+        // Opens the form for an existing goal, or for a new one named by the search text
+        openForm(goal, laneKey) {
+            this.pending = { key: Date.now(), goal, text: (goal) ? '' : this.text.trim(), laneKey };
         },
-        create() {
-            this.$emit('create', this.text.trim(), this.laneKey);
+        // The lane picked last becomes the default for the next goal
+        onSubmit({ text, laneKey, schedule }) {
+            let goal = this.pending.goal;
+            this.laneKey = laneKey;
+            if (goal) {
+                this.$emit('add', goal.id, laneKey, schedule);
+            } else {
+                this.$emit('create', text, laneKey, schedule);
+            }
             this.text = '';
+            this.$nextTick(() => this.pending = null);
         }
     }
 }
@@ -140,6 +164,9 @@ export default {
 }
 .search-input::placeholder {
     color: #7a847f;
+}
+.create-form {
+    margin-top: 8px;
 }
 .results {
     position: absolute;

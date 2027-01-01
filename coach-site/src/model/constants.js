@@ -93,6 +93,11 @@ export let TIMETYPE = {
     DUE: 82
 };
 
+export let ENDPOINT = {
+    START: 84,
+    END: 85
+};
+
 export let MOMENT = {
     DATE: 87,
     TIME: 88,

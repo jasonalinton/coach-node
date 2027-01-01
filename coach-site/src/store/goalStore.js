@@ -8,7 +8,7 @@ import { useTodoStore } from '@/store/todoStore'
 import { useRoutineStore } from '@/store/routineStore'
 import { useIterationStore } from '@/store/iterationStore'
 import { usePlannerStore } from '@/store/plannerStore'
-import { GOAL_TYPE, ITEMTYPES, KANBAN_COLUMN, INHERITANCE } from '../model/constants';
+import { GOAL_TYPE, ITEMTYPES, KANBAN_COLUMN, INHERITANCE, TIMETYPE, ENDPOINT, MOMENT } from '../model/constants';
 import { postEndpoint } from '../api/api';
 
         
@@ -311,8 +311,9 @@ export const useGoalStore = defineStore('goal', {
         /* ---- Priority goals (Primary/Secondary/Tertiary) ----
          * A goal is in a priority lane when its newest kanban row under that priority goal is open,
          * Active, and in the lane's timeframe. `rows` is that priority goal's GetGoalKanban result. */
-        /** Makes goals Active in a priority lane, mapping them under the priority goal if they aren't descendants yet */
-        async addPriorityGoals(idPriority, idTimeframe, goalIDs, rows) {
+        /** Makes goals Active in a priority lane, mapping them under the priority goal if they aren't descendants yet.
+         * schedule (optional) is saved on each goal too: see savePrioritySchedule */
+        async addPriorityGoals(idPriority, idTimeframe, goalIDs, rows, schedule) {
             let descendantIDs = this.getDescendantIDs(idPriority).goalIDs;
             let unmappedIDs = goalIDs.filter(id => !descendantIDs.includes(id));
             if (unmappedIDs.length > 0) {
@@ -320,8 +321,39 @@ export const useGoalStore = defineStore('goal', {
             }
             let position = nextKanbanPosition(rows, idTimeframe);
             let now = new Date();
-            await Promise.all(goalIDs.map(id =>
-                this.setKanbanTask(idPriority, id, null, null, KANBAN_COLUMN.ACTIVE, idTimeframe, position++, null, now, null)));
+            await Promise.all([
+                ...goalIDs.map(id =>
+                    this.setKanbanTask(idPriority, id, null, null, KANBAN_COLUMN.ACTIVE, idTimeframe, position++, null, now, null)),
+                ...goalIDs.map(id => this.savePrioritySchedule(id, schedule))
+            ]);
+        },
+        /** Gives a goal added to a priority lane a time pair or a repeat:
+         * { kind: 'timePair', idTimeframe (TIMEFRAME id), start, end } or
+         * { kind: 'repeat', idTimeframe (REPETITION id), interval, points, startDate, endDate } (dates "YYYY-MM-DD").
+         * No schedule saves nothing. */
+        savePrioritySchedule(goalID, schedule) {
+            if (!schedule) return null;
+            if (schedule.kind == 'repeat') {
+                return this.saveRepeat(buildGoalRepeat(goalID, schedule.idTimeframe, null, {
+                    points: schedule.points || null,
+                    interval: schedule.interval || 1,
+                    startDate: schedule.startDate,
+                    endDate: schedule.endDate || undefined
+                }));
+            }
+            let time = (dateTime, idEndPoint) => ({
+                value: { dateTime, idEndPoint, idMoment: MOMENT.DATE, idType: TIMETYPE.SCHEDULED }
+            });
+            return this.saveTimePair({
+                itemId: goalID,
+                itemType: "goal",
+                idTimeframe: schedule.idTimeframe,
+                idTimeType: TIMETYPE.SCHEDULED,
+                idInheritance: INHERITANCE.SELF,
+                isOwner: true,
+                startTime: time(schedule.start, ENDPOINT.START),
+                endTime: time(schedule.end, ENDPOINT.END)
+            });
         },
         /** Moves a lane node (with its in-lane descendants) to another priority, or to a new spot in the same one.
          * beforeItemID is the item it's dropped above; null drops it at the end. */
@@ -393,29 +425,7 @@ export const useGoalStore = defineStore('goal', {
             let existing = (goal.repeats || [])
                 .filter(repeat => repeat.idTimeframe == repeatTimeframeID)
                 .sort((a, b) => b.id - a.id)[0];
-            let base = existing || { ...usePlannerStore().createRepeat(), id: -1, idInheritance: INHERITANCE.SELF, idTodoMappingType: null };
-            let repeat = {
-                id: base.id,
-                idInheritance: base.idInheritance,
-                idTodoMappingType: base.idTodoMappingType,
-                isOwner: true,
-                itemID: goal.id,
-                itemType: 'goal',
-                idTimeframe: repeatTimeframeID,
-                idType: base.idType,
-                points: points || null,
-                interval: base.interval || 1,
-                frequency: base.frequency || 1,
-                dayIndecies: base.dayIndecies || [],
-                startDate: base.startDate,
-                endDate: base.endDate,
-                startTime: base.startTime,
-                endTime: base.endTime,
-                isBlock: base.isBlock,
-                isEventVisible: base.isEventVisible,
-                isRecommended: base.isRecommended,
-            };
-            return this.saveRepeat(repeat);
+            return this.saveRepeat(buildGoalRepeat(goal.id, repeatTimeframeID, existing, { points: points || null }));
         },
         /** Adds a sub-goal under a goal already in a lane: maps an existing goal (goalID) or creates one (text) */
         async addPrioritySubGoal(parentGoalID, idPriority, idTimeframe, rows, { goalID, text }) {
@@ -429,13 +439,16 @@ export const useGoalStore = defineStore('goal', {
             return this.setKanbanTask(idPriority, goalID, null, null, KANBAN_COLUMN.ACTIVE, idTimeframe,
                 nextKanbanPosition(rows, idTimeframe), null, now, null);
         },
-        /** Creates a new goal under the priority goal and makes it Active in the lane */
-        async createPriorityGoal(idPriority, idTimeframe, rows, text) {
+        /** Creates a new goal under the priority goal and makes it Active in the lane, saving schedule (optional) on it */
+        async createPriorityGoal(idPriority, idTimeframe, rows, text, schedule) {
             let goal = await this.createGoalUnder(idPriority, text);
             if (!goal) return;
             let now = new Date();
-            return this.setKanbanTask(idPriority, goal.id, null, null, KANBAN_COLUMN.ACTIVE, idTimeframe,
-                nextKanbanPosition(rows, idTimeframe), null, now, null);
+            return Promise.all([
+                this.setKanbanTask(idPriority, goal.id, null, null, KANBAN_COLUMN.ACTIVE, idTimeframe,
+                    nextKanbanPosition(rows, idTimeframe), null, now, null),
+                this.savePrioritySchedule(goal.id, schedule)
+            ]);
         },
         // CreateAndMapItemToGoal doesn't return the new goal, so wait for it to arrive over the socket.
         // The known ids are captured before the request, in case the update lands before it resolves.
@@ -504,6 +517,34 @@ function nextKanbanPosition(rows, idTimeframe) {
 // A lane node and all its in-lane descendants, parent first
 function flattenNode(node) {
     return [node, ...(node.children || []).flatMap(flattenNode)];
+}
+
+// A SaveGoalRepeat model for the goal in a REPETITION timeframe: updates `existing` when given,
+// else a new plain repeat (every 1 of the timeframe, from today), with `changes` applied on top
+function buildGoalRepeat(goalID, repeatTimeframeID, existing, changes) {
+    let base = existing || { ...usePlannerStore().createRepeat(), id: -1, idInheritance: INHERITANCE.SELF, idTodoMappingType: null };
+    return {
+        id: base.id,
+        idInheritance: base.idInheritance,
+        idTodoMappingType: base.idTodoMappingType,
+        isOwner: true,
+        itemID: goalID,
+        itemType: 'goal',
+        idTimeframe: repeatTimeframeID,
+        idType: base.idType,
+        points: base.points,
+        interval: base.interval || 1,
+        frequency: base.frequency || 1,
+        dayIndecies: base.dayIndecies || [],
+        startDate: base.startDate,
+        endDate: base.endDate,
+        startTime: base.startTime,
+        endTime: base.endTime,
+        isBlock: base.isBlock,
+        isEventVisible: base.isEventVisible,
+        isRecommended: base.isRecommended,
+        ...changes
+    };
 }
 
 /* Hot-swap the store's actions and getters in dev, so components that hot-update don't call an outdated store */

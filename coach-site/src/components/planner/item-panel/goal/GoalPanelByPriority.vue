@@ -2,8 +2,9 @@
     <div class="goal-panel-priority">
         <div class="priority-plan d-flex flex-column">
             <!-- Header -->
-            <div class="plan-header d-flex align-items-center">
-                <div class="d-flex flex-column flex-grow-1">
+            <!-- One row when wide; narrow panels put the toggle on its own full-width row -->
+            <div class="plan-header">
+                <div class="plan-heading d-flex flex-column">
                     <span class="plan-title">{{ periodTitle }}</span>
                     <span class="plan-subtitle">{{ dateLabel }} · {{ totals.completed }} of {{ totals.potential }} pts</span>
                 </div>
@@ -17,6 +18,8 @@
             </div>
             <!-- Add search -->
             <PriorityGoalSearch v-if="isPlanning" :lanes="lanes" :placements="placements"
+                                :idTimeframe="idTimeframe" :selectedDate="selectedDate" :dateRange="dateRange"
+                                :periodTitle="periodTitle"
                                 @add="addGoal" @create="createGoal" />
             <!-- Lanes -->
             <PriorityLane v-for="lane in lanes" :key="lane.key"
@@ -223,12 +226,13 @@ export default {
             let { start, end } = this.dateRange;
             this.iterationStore.getIterationsInRange(start, end);
         },
-        async addGoal(goalID, laneKey) {
-            await this.goalStore.addPriorityGoals(PRIORITY_GOAL[laneKey], this.idTimeframe, [goalID], this.kanbanRows[laneKey]);
+        // schedule: the time pair or repeat set up in the add form (none when dragged from the no-priority group)
+        async addGoal(goalID, laneKey, schedule) {
+            await this.goalStore.addPriorityGoals(PRIORITY_GOAL[laneKey], this.idTimeframe, [goalID], this.kanbanRows[laneKey], schedule);
             await this.loadKanbanRows();
         },
-        async createGoal(text, laneKey) {
-            await this.goalStore.createPriorityGoal(PRIORITY_GOAL[laneKey], this.idTimeframe, this.kanbanRows[laneKey], text);
+        async createGoal(text, laneKey, schedule) {
+            await this.goalStore.createPriorityGoal(PRIORITY_GOAL[laneKey], this.idTimeframe, this.kanbanRows[laneKey], text, schedule);
             await this.loadKanbanRows();
         },
         async moveGoal(toKey, beforeItemID) {
@@ -282,6 +286,7 @@ function hasAncestorIn(goal, ids, visited = new Set()) {
     padding: 12px 12px 16px 12px;
 }
 .priority-plan {
+    container-type: inline-size;
     background-color: #faf7f2;
     border-radius: 16px;
     padding: 20px;
@@ -291,15 +296,46 @@ function hasAncestorIn(goal, ids, visited = new Set()) {
     text-align: start;
 }
 .plan-header {
-    gap: 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "heading toggle plan";
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 12px;
+}
+.plan-heading {
+    grid-area: heading;
+    min-width: 0;
+}
+.plan-header .timeframe-toggle {
+    grid-area: toggle;
+}
+.plan-header .plan-btn {
+    grid-area: plan;
+}
+/* Narrow panel: title and Plan share the top row, the toggle gets its own row with equal segments */
+@container (max-width: 479px) {
+    .plan-header {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "heading plan" "toggle toggle";
+        align-items: start;
+    }
+    .plan-header .toggle-option {
+        flex: 1;
+        text-align: center;
+    }
 }
 .plan-title {
+    white-space: nowrap;
     font-family: 'Fraunces', Georgia, serif;
     font-size: 24px;
     font-weight: 600;
     line-height: 1.15;
 }
 .plan-subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 12px;
     font-weight: 500;
     color: #7a847f;
