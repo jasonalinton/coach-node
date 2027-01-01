@@ -9,7 +9,8 @@ export let METRIC = {
 /* Root node of the Type table's tree. Top-level type groups (Item, Priority, Timeframe, ...) are its children */
 export let TYPE = {
     ROOT: 1,
-    MEDIUM: 27
+    MEDIUM: 27,
+    EVENT_BLOCK: 287
 };
 
 export let ITEMTYPES = {

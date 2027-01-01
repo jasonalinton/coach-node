@@ -53,8 +53,16 @@
                             <label :for="`todo-${id}-type`">Meduim</label>
                             <select :id="`todo-${id}-type`" class="form-select form-select-sm" aria-label="select" v-model="mediumID.value"> 
                                 <option :value="null">None</option> 
-                                <option v-for="medium in mediums" v-bind:key="medium.id" :value="medium.id">{{medium.text}}</option> 
+                                <option v-for="medium in mediums" v-bind:key="medium.id" :value="medium.id">{{medium.text}}</option>
                             </select>
+                        </div>
+                        <!-- Event Block Types -->
+                        <div v-if="eventBlockType" class="input-wrrapper d-flex flex-row">
+                            <label :for="`todo-${id}-event-block-types`">{{ eventBlockType.text }}</label>
+                            <TypeMultiSelect :id="`todo-${id}-event-block-types`" :rootID="TYPE.EVENT_BLOCK"
+                                             :typesByParent="universalStore.typesByParent" :selectedIDs="mappedTypeIDs"
+                                             :disabled="!(id > 0)" disabledTitle="Save the todo first"
+                                             @toggle="toggleEventBlockType" />
                         </div>
                     </div>
                 </div>
@@ -184,15 +192,16 @@ import DescendantBlurbs from '../component/DescendantBlurbs.vue';
 import DescendantMedia from '../component/DescendantMedia.vue';
 import CreateTaskButton from '../component/CreateTaskButton.vue';
 import TodoPlanning from './planning/TodoPlanning.vue';
+import TypeMultiSelect from '../component/TypeMultiSelect.vue';
 import { clone, replaceItem, addOrReplaceItem, sortItems, sortAsc } from '../../../../../utility';
 import { metrics, todoActivityTypes } from '../../../../model/types';
 import { todoTypeOptions, mediumOptions } from './todoTypeOptions';
 import { today, toShortWeekdayString } from '../../../../../utility/timeUtility';
-import { BLURBTYPE, BLURB_MAPPING_TYPE } from '../../../../model/constants';
+import { BLURBTYPE, BLURB_MAPPING_TYPE, TYPE } from '../../../../model/constants';
 
 export default {
     name: "TodoForm",
-    components: { RepeatControl, TimePairControl, ItemMapper, FormItemList, BlurbFormControl, BlurbNotes, MediaGallery, DescendantBlurbs, DescendantMedia, CreateTaskButton, TodoPlanning },
+    components: { RepeatControl, TimePairControl, ItemMapper, FormItemList, BlurbFormControl, BlurbNotes, MediaGallery, DescendantBlurbs, DescendantMedia, CreateTaskButton, TodoPlanning, TypeMultiSelect },
     props: {
       id: Number
     },
@@ -204,6 +213,8 @@ export default {
             universalStore: null,
             iterationStore: null,
             todoClone: undefined,
+            mappedTypeIDs: [], // every type mapped to the todo (Todo_Type); the event block multiselect checks the ones it lists
+            TYPE,
             metrics: clone(metrics),
             todoActivityTypes: clone(todoActivityTypes),
             text: {
@@ -290,6 +301,10 @@ export default {
         },
         mediums() {
             return mediumOptions(this.universalStore);
+        },
+        // The Event Block Type group itself; its descendants are the multiselect's options
+        eventBlockType() {
+            return this.universalStore?.types.find(type => type.id == TYPE.EVENT_BLOCK);
         },
         selectedDate() {
             return (this.plannerStore) ? this.plannerStore.selectedDate : today();
@@ -433,6 +448,8 @@ export default {
             this.mediumID.oldValue = todo.mediumID;
             this.mediumID.isUpdated = false;
 
+            this.mappedTypeIDs = (todo.types || []).map(type => type.id);
+
             this.metricIDs.value = clone(todo.metricIDs),
             this.metricIDs.oldValue = clone(todo.metricIDs),
             this.metricIDs.isUpdated = false;
@@ -532,6 +549,19 @@ export default {
                 if (this.typeID.value != this.typeID.oldValue) {
                     this.store.saveType(this.id, this.typeID.value);
                 }
+            }
+        },
+        // Saves right away, like the Type and Meduim selects. Set locally first so the checkbox
+        // doesn't flicker back; the todo update from the server then resyncs it through setProps
+        toggleEventBlockType({ typeID, isChecked }) {
+            if (!(this.id > 0)) return;
+            if (isChecked) {
+                if (this.mappedTypeIDs.includes(typeID)) return;
+                this.mappedTypeIDs = [...this.mappedTypeIDs, typeID];
+                this.store.mapTypes(this.id, [typeID], []);
+            } else {
+                this.mappedTypeIDs = this.mappedTypeIDs.filter(id => id != typeID);
+                this.store.mapTypes(this.id, [], [typeID]);
             }
         },
         saveMedium() {
