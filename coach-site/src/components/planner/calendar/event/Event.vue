@@ -44,10 +44,7 @@ export default {
             appStore: undefined,
             plannerStore: undefined,
             eventStore: undefined,
-            resizing: undefined,
             currentY: undefined,
-            initialStart: undefined,
-            initialEnd: undefined
         }
     },
     created: async function() {
@@ -68,6 +65,26 @@ export default {
     computed: {
         minutes() { return getDurationInMinutes(new Date(this._event.startAt), new Date(this._event.endAt)); },
         mouseY() { return (this.eventStore) ? this.eventStore.mouseY : undefined; },
+        // The resize state lives in the event store (see its resize), read here for this event only
+        resizing: {
+            get() {
+                let resize = this.eventStore?.resize;
+                return resize && resize.id == this._event.id ? resize.edge : undefined;
+            },
+            set(edge) {
+                if (!this.eventStore) return;
+                if (edge) this.eventStore.resize = { id: this._event.id, edge };
+                else if (this.eventStore.resize?.id == this._event.id) this.eventStore.resize = undefined;
+            }
+        },
+        initialStart: {
+            get() { return this.resizing ? this.eventStore.resize.initialStart : undefined; },
+            set(value) { if (this.resizing) this.eventStore.resize.initialStart = value; }
+        },
+        initialEnd: {
+            get() { return this.resizing ? this.eventStore.resize.initialEnd : undefined; },
+            set(value) { if (this.resizing) this.eventStore.resize.initialEnd = value; }
+        },
         startY: {
             get() {
                 return this.eventStore ? this.eventStore.startY : undefined;
@@ -164,6 +181,7 @@ export default {
         onDragStart_Top,
         onDrag_Top,
         updateTop,
+        saveTimes,
         onDragEnd,
         onDragStart,
         onDrop,
@@ -219,10 +237,10 @@ function updateBottom() {
     let newEndAt = new Date(this._event.endAt);
     let mins = this._event.endAt.toDate().getMinutes();
     let mins15 = Math.round(mins / 15) * 15;
-    newEndAt.setMinutes(mins15);
+    newEndAt.setMinutes(mins15, 0, 0);
 
     this._event.endAt = newEndAt.toJSON();
-    this.eventStore.updateEvent(this._event.id, this._event.title, this._event.startAt, this._event.endAt)
+    this.saveTimes({ endAt: this.initialEnd });
     this.onDragEnd();
 }
 
@@ -257,10 +275,25 @@ function updateTop() {
     let newStartAt = new Date(this._event.startAt);
     let mins = this._event.startAt.toDate().getMinutes();
     let mins15 = Math.round(mins / 15) * 15;
-    newStartAt.setMinutes(mins15);
+    newStartAt.setMinutes(mins15, 0, 0);
 
     this._event.startAt = newStartAt.toJSON();
+    this.saveTimes({ startAt: this.initialStart });
     this.onDragEnd();
+}
+
+/* Saves a resize. A saved block moves through MoveBlock so its unfinished tasks go with it; if that's refused (the
+ * error is shown), the edge goes back (before: the times before the drag) */
+async function saveTimes(before) {
+    let event = this._event;
+    // A block not saved yet carries its repeat's ID, so updating "its" event would change some other event
+    if (event.isBlock) return;
+    if (event.type?.id == EVENTTYPE.BLOCKROUTINE && event.id > 0) {
+        let moved = await this.eventStore.moveBlock(event.id, event.startAt, event.endAt);
+        if (!moved) Object.assign(event, before);
+        return;
+    }
+    this.eventStore.updateEvent(event.id, event.title, event.startAt, event.endAt);
 }
 
 function onDragEnd(ev) {

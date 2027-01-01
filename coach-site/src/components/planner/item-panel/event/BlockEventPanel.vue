@@ -8,9 +8,29 @@
                 <span class="status" :class="status.key">{{ status.text }}</span>
                 <button v-if="view == 'planned' && hasTypes" type="button" class="link ms-auto" @click="beginPlanning(false)">Edit</button>
             </div>
-            <div class="d-flex flex-row when">
+            <div v-if="!timeEdit" class="d-flex flex-row align-items-center when">
                 <span class="date">{{ dateText }}</span>
-                <span>{{ timeText }}</span>
+                <button v-if="view != 'planning'" type="button" class="time-link" :disabled="isSaving" title="Change the time" @click="beginTimeEdit">
+                    {{ timeText }} <span class="pencil">✎</span>
+                </button>
+                <span v-else>{{ timeText }}</span>
+            </div>
+            <div v-else class="time-edit d-flex flex-column">
+                <div class="d-flex flex-row align-items-center">
+                    <span class="date">{{ dateText }}</span>
+                    <span class="ms-auto muted">{{ timeEditMinutes > 0 ? formatMinutes(timeEditMinutes) : '' }}</span>
+                </div>
+                <div class="times d-flex flex-row align-items-center">
+                    <input class="time-input" type="time" v-model="timeEdit.startTime" aria-label="Start time"/>
+                    <span>–</span>
+                    <input class="time-input" type="time" v-model="timeEdit.endTime" aria-label="End time"/>
+                </div>
+                <span v-if="timeEditError" class="error">{{ timeEditError }}</span>
+                <span v-else-if="openTaskCount > 0" class="muted">Its {{ openTaskCount }} unfinished {{ openTaskCount == 1 ? 'task moves' : 'tasks move' }} with it</span>
+                <div class="d-flex flex-row align-items-center justify-content-end">
+                    <button type="button" class="link muted-link" :disabled="isSaving" @click="timeEdit = null">Cancel</button>
+                    <button type="button" class="primary-btn ms-3" :disabled="isSaving || !!timeEditError" @click="saveTime">Save time</button>
+                </div>
             </div>
             <div v-if="todoTypes.length > 0" class="chips d-flex flex-row flex-wrap">
                 <span v-for="type in todoTypes.slice(0, 3)" :key="type.id" class="chip"><span class="dot"></span>{{ type.text }}</span>
@@ -227,6 +247,8 @@ export default {
             hasStarted: false,
             isSaving: false,
             isQuickAdding: false,
+            // { startTime, endTime } while the header's time is being changed
+            timeEdit: null,
             // { startTime, endTime, items: [{ key, todo, iteration, mode: 'saved' | 'move' | 'new', repeat, minutes }], removed: [iteration] }
             draft: { startTime: '', endTime: '', items: [], removed: [] },
             listMode: 'suggested',
@@ -429,6 +451,21 @@ export default {
             if (this.listMode == 'suggested' && this.draftCandidates.length > 0) return 'Nothing fits the time left. See All for everything.';
             return 'No other todos with these types.';
         },
+        timeEditMinutes() {
+            if (!this.timeEdit?.startTime || !this.timeEdit?.endTime) return 0;
+            let [start, end] = timesOnDay(this.day, this.timeEdit.startTime, this.timeEdit.endTime);
+            return Math.round((+end - +start) / 60000);
+        },
+        timeEditError() {
+            if (!this.timeEdit) return '';
+            if (!this.timeEdit.startTime || !this.timeEdit.endTime) return 'Set a start and end time';
+            if (this.timeEditMinutes <= 0) return 'End after it starts';
+            return '';
+        },
+        // Tasks that move with the block when its time changes
+        openTaskCount() {
+            return this.mappedIterations.filter(iteration => !iteration.completedAt).length;
+        },
         draftError() {
             if (!this.draft.startTime || !this.draft.endTime) return 'Set a start and end time';
             if (this.draftBlockMinutes <= 0) return 'End after it starts';
@@ -441,7 +478,7 @@ export default {
     },
     methods: {
         formatMinutes, loadDay, loadPriority, saveEvent, beginPlanning, cancelPlanning, addCandidate, chooseCandidate, removeDraftItem,
-        draftItemMeta, moveText, savePlan, planTask, startNow, quickAdd, unmapTask,
+        draftItemMeta, moveText, savePlan, planTask, startNow, quickAdd, unmapTask, beginTimeEdit, saveTime, moveTo,
     },
     watch: {
         // Load the planned tasks' iterations so their rows can show them
@@ -475,6 +512,17 @@ function minutesBetween(start, end) {
 
 function toTimeInput(date) {
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/* The start and end of a block on its day, from two "HH:MM" inputs */
+function timesOnDay(day, startTime, endTime) {
+    let start = new Date(day);
+    let [sh, sm] = startTime.split(':').map(Number);
+    start.setHours(sh, sm, 0, 0);
+    let end = new Date(day);
+    let [eh, em] = endTime.split(':').map(Number);
+    end.setHours(eh, em, 0, 0);
+    return [start, end];
 }
 
 function formatMinutes(minutes) {
@@ -598,12 +646,7 @@ async function savePlan() {
     if (this.draftError || this.isSaving) return;
     this.isSaving = true;
     try {
-        let start = new Date(this.day);
-        let [sh, sm] = this.draft.startTime.split(':').map(Number);
-        start.setHours(sh, sm, 0, 0);
-        let end = new Date(this.day);
-        let [eh, em] = this.draft.endTime.split(':').map(Number);
-        end.setHours(eh, em, 0, 0);
+        let [start, end] = timesOnDay(this.day, this.draft.startTime, this.draft.endTime);
 
         let wasSaved = this.isSaved;
         let event = await this.saveEvent({ startAt: start.toJSON(), endAt: end.toJSON() });
@@ -612,15 +655,43 @@ async function savePlan() {
         for (let iteration of this.draft.removed) {
             await this.eventStore.removeTaskFromBlock(event.id, iteration.id);
         }
-        if (wasSaved && (+new Date(event.startAt) != +start || +new Date(event.endAt) != +end)) {
-            await this.eventStore.updateEvent(event.id, event.text, start.toJSON(), end.toJSON());
-        }
+        if (wasSaved && !(await this.moveTo(event, start, end))) return;
         let timed = { ...event, startAt: start.toJSON(), endAt: end.toJSON() };
 
         for (let item of this.draft.items.filter(item => item.mode != 'saved')) {
             await this.planTask(timed, item);
         }
         this.isPlanning = false;
+    } finally {
+        this.isSaving = false;
+    }
+}
+
+/* Moves a saved block to new times; its unfinished tasks go with it. False if it failed (the error is shown) */
+async function moveTo(event, start, end) {
+    if (+new Date(event.startAt) == +start && +new Date(event.endAt) == +end) return true;
+    let events = await this.eventStore.moveBlock(event.id, start.toJSON(), end.toJSON());
+    if (!events) return false;
+    this.iterationStore.getIterationsInRange(+startOfDay(this.day), +startOfDay(this.day) + 86400000);
+    return true;
+}
+
+function beginTimeEdit() {
+    this.timeEdit = { startTime: toTimeInput(this.startAt), endTime: toTimeInput(this.endAt) };
+}
+
+/* Saves the header's new time: a block not saved yet is created at it */
+async function saveTime() {
+    if (this.timeEditError || this.isSaving) return;
+    this.isSaving = true;
+    try {
+        let [start, end] = timesOnDay(this.day, this.timeEdit.startTime, this.timeEdit.endTime);
+        if (this.isSaved) {
+            if (!(await this.moveTo(this.liveEvent, start, end))) return;
+        } else if (!(await this.saveEvent({ startAt: start.toJSON(), endAt: end.toJSON() }))) {
+            return;
+        }
+        this.timeEdit = null;
     } finally {
         this.isSaving = false;
     }
@@ -721,6 +792,51 @@ async function unmapTask(item) {
 .when {
     gap: 8px;
     font-size: 13px;
+}
+
+.time-link {
+    border: none;
+    background: transparent;
+    padding: 0 4px;
+    margin-left: -4px;
+    border-radius: 4px;
+    color: inherit;
+    font-size: 13px;
+}
+
+.time-link:hover:not(:disabled) {
+    background-color: #f1f3f5;
+}
+
+.time-link .pencil {
+    color: #adb5bd;
+    font-size: 11px;
+}
+
+.time-edit {
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.time-edit .times {
+    gap: 6px;
+}
+
+.time-edit .times .time-input {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.time-edit .primary-btn {
+    white-space: nowrap;
+}
+
+.time-edit .date {
+    color: #3b5bdb;
+    font-weight: 500;
 }
 
 .when .date {

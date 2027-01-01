@@ -253,6 +253,8 @@ function onDrop(ev) {
     left: -6px;
     background-color: red;
     z-index: 1000;
+    /* Drawn over events; clicks and drags go through to the event under it */
+    pointer-events: none;
 }
 
 .time.circle {

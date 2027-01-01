@@ -12,7 +12,10 @@ export const useEventStore = defineStore('event', {
         events: [],
         mouseX: undefined,
         mouseY: undefined,
-        startY: undefined
+        startY: undefined,
+        // The calendar resize in progress: { id, edge: 'top' | 'bottom', initialStart, initialEnd }. Kept here, not in the
+        // event's component: the calendar draws an event in its hour's cell, so crossing an hour replaces the component
+        resize: undefined
     }),
     getters: {
     },
